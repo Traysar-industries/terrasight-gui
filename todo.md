@@ -1,5 +1,4 @@
 
-6. [x] Go over the code and check if there is still something I should migrate to onyx-demo-sims, here should only lay the endpoints and its surroundings, in the onyx-demo-sims should be the logic (the algo itself), for example, make sure that the coverting from voltage to nT isn't in this project
 
 - [ ] Reminder (2026-12-02): on the Pi run `python3 --version; python3 -c "import numpy; print(numpy.__version__)"` and paste the output to Claude (needed to install onyx on the Pi for todo 6)
 
