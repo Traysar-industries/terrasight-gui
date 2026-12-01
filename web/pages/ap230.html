@@ -8,9 +8,9 @@ body{max-width:1500px;padding:24px}header{gap:18px}.controls{display:flex;align-
 <p id="error" role="alert"></p>
 <article id="sensor-recording" data-sensor="ap230" aria-label="Record with IMU"></article>
 <section class="readings" aria-label="Latest Magnetic Field">
-<article><h2 class="x">X Component</h2><span class="value" id="x">—</span> <span class="unit">µT</span></article>
-<article><h2 class="y">Y Component</h2><span class="value" id="y">—</span> <span class="unit">µT</span></article>
-<article><h2 class="z">Z Component</h2><span class="value" id="z">—</span> <span class="unit">µT</span></article>
+<article><h2 class="x">X Component</h2><span class="value" id="x">—</span> <span class="unit" id="x-unit">µT</span></article>
+<article><h2 class="y">Y Component</h2><span class="value" id="y">—</span> <span class="unit" id="y-unit">µT</span></article>
+<article><h2 class="z">Z Component</h2><span class="value" id="z">—</span> <span class="unit" id="z-unit">µT</span></article>
 <article><h2 class="total">Total Field |B|</h2><span class="value" id="total">—</span> <span class="unit">µT</span></article>
 </section>
 <p id="details">Waiting for acquisition status.</p>
@@ -30,4 +30,4 @@ body{max-width:1500px;padding:24px}header{gap:18px}.controls{display:flex;align-
 <p class="help">Rotate slowly while keeping the sensor’s center in the same place, away from steel, magnets and power supplies. X, Y and Z measure the field along the sensor’s own axes. Their values should change with orientation; total field √(X² + Y² + Z²) should stay approximately constant in a uniform field. Nearby objects and changes in position can change the total.</p>
 <p class="help">9600 baud · times are Pi receipt times · sensor axes follow the package markings · measurement accuracy and timing alignment with other sensors remain unverified. Live history is held in memory; this view does not continuously save recordings. Pausing acquisition closes the serial connection. Starting again clears the displayed history.</p>
 <p class="help">Live calibration changes only this browser's display: the AP230 has no attitude, so the calibrated field assumes a level, north-facing sensor. Raw readings above are unchanged.</p>
-<script src="/telemetry.js"></script><script src="/live-calibration.js"></script><script src="/live-calibration-sensors.js"></script><script src="/live-calibration-panel.js"></script><script src="/recording-data.js"></script><script src="/recording-service.js"></script><script src="/recording-panel.js"></script><script src="/ap230.js"></script></body></html>
+<script src="/onyx-runtime.js"></script><script src="/telemetry.js"></script><script src="/live-calibration-panel.js"></script><script src="/recording-data.js"></script><script src="/recording-service.js"></script><script src="/recording-panel.js"></script><script src="/ap230.js"></script></body></html>

@@ -21,7 +21,7 @@ from dashboard.pi_health import PiHealth
 from dashboard.vn100_control import BenchMeasurements, VNControl
 from sensors.mc95a import MC95AReader
 
-LIVE_CALIBRATION_SCRIPTS = ('/live-calibration.js', '/live-calibration-sensors.js', '/live-calibration-panel.js')
+LIVE_CALIBRATION_SCRIPTS = ('/onyx-runtime.js', '/live-calibration-panel.js')
 
 
 class BenchServerTests(unittest.TestCase):

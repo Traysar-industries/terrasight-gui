@@ -35,6 +35,19 @@ class WebAssetsTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, 'missing.js'):
             self.assets.path('missing.js')
 
+    def test_content_type_and_cache_of_vendor_files(self):
+        (self.root / 'vendor' / 'onyx').mkdir(parents=True)
+        for name in ('pyodide.asm.wasm', 'onyx-wheel.json'):
+            (self.root / 'vendor' / 'onyx' / name).write_bytes(b'x')
+        assets = WebAssets(self.root)
+        self.assertEqual(assets.content_type('app.js'), 'text/javascript; charset=utf-8')
+        self.assertEqual(assets.content_type('pyodide.asm.wasm'), 'application/wasm')
+        self.assertEqual(assets.content_type('pyodide.mjs'), 'text/javascript; charset=utf-8')
+        self.assertEqual(assets.cache_control('pyodide.asm.wasm'), 'public, max-age=86400')
+        self.assertEqual(assets.cache_control('onyx-wheel.json'), 'no-store')
+        self.assertEqual(assets.cache_control('app.js'), 'no-store')
+        self.assertEqual(assets.cache_control('missing.whl'), 'no-store')
+
     def test_duplicate_names_are_refused(self):
         (self.root / 'live' / 'index.html').write_bytes(b'copy')
         with self.assertRaisesRegex(ValueError, 'index.html appears twice'):

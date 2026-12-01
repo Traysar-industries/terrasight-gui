@@ -20,9 +20,15 @@ const initialBounds=()=>({wave:[-1,1],trend:[0,1],field:[0,1],spectrum:[0,1]});
 let bounds=initialBounds();
 const sensitivity=ch=>{const v=Number(el(`sensitivity-${ch}`).value);return Number.isFinite(v)&&v>0?v:null;};
 const gain=ch=>Number(el(`gain-${ch}`).value);
-const sensorVoltage=(v,ch)=>v/gain(ch);
-const fieldValue=(v,ch)=>sensorVoltage(v,ch)*100000/sensitivity(ch);
-const format=v=>v.toLocaleString(undefined,{maximumFractionDigits:2});
+/* onyx's view of one channel (instruments.mc95a_view via window.Onyx): sensor-equivalent
+   plot points, spectral peaks and headline values; null until onyx is ready. */
+function channelView(data,channel,minHz=0,maxHz=3000){
+  const {latest,history,spectrum}=channel;
+  return window.Onyx?.tryCall('mc95a_channel_view',{channel:{latest,history,spectrum},sample_rate_hz:data.sample_rate_Hz,
+    gain:gain(channel.channel),sensitivity:sensitivity(channel.channel),min_hz:minHz,max_hz:maxHz},null)??null;
+}
+window.Onyx?.subscribe(()=>{updateValues();draw();});
+const format=v=>Number.isFinite(v)?v.toLocaleString(undefined,{maximumFractionDigits:2}):'—';
 function badge(text,kind){el('status').textContent=text;el('status').className=`badge ${kind}`;}
 function blankValues(){el('raw-output').textContent='No fresh amplifier-output readings.';for(let ch=0;ch<3;ch++)for(const id of ['ac','pp','mean','field','frequency'])el(`${id}-${ch}`).textContent='—';}
 function plot(canvas, traces, xmin, xmax, range, unit, yunit='µV') {
@@ -64,27 +70,14 @@ function draw(){
   const maxHz=rangeParts.length===2?rangeParts[1]:rangeParts[0];
   const peakRows=[];
   if(active)for(const channel of data.channels){
-    const ch=channel.channel, latest=channel.latest;
-    if(!latest || !el(`show-${ch}`).checked)continue;
-    const wave=latest.waveform_V.map((v,i)=>[1000*i/data.sample_rate_Hz,sensorVoltage(v,ch)*1e6]);
-    const end=latest.t;
-    const trend=channel.history.filter(p=>end-p.t<=60).map(p=>[p.t-end,sensorVoltage(p.ac_rms_V,ch)*1e6]);
-    const field=sensitivity(ch)?channel.history.filter(p=>end-p.t<=60 && p.band_rms_V!==null).map(p=>[p.t-end,fieldValue(p.band_rms_V,ch)]):[];
-    const spectral=channel.spectrum?channel.spectrum.frequency_Hz.map((f,i)=>[f,sensorVoltage(channel.spectrum.asd_V_sqrtHz[i],ch)*1e6]).filter(p=>p[0]>=minHz && p[0]<=maxHz):[];
-    if(spectral.length){
-      const candidates=spectral.filter((p,i)=>i>0 && i<spectral.length-1 && p[0]>=10 && p[1]>spectral[i-1][1] && p[1]>=spectral[i+1][1]).sort((a,b)=>b[1]-a[1]);
-      const peaks=[];
-      const spacing=spectral.length>1?spectral[1][0]-spectral[0][0]:0;
-      for(const point of candidates){
-        if(peaks.every(p=>Math.abs(p[0]-point[0])>=3*spacing))peaks.push(point);
-        if(peaks.length===3)break;
-      }
-      const target=spectral.reduce((a,b)=>Math.abs(b[0]-200)<Math.abs(a[0]-200)?b:a);
-      const values=peaks.map((p,i)=>`#${i+1}: ${p[0].toFixed(2)} Hz · ${format(p[1])} µV/√Hz`).join(' | ');
-      peakRows.push(`S${ch+1} — ${values}\n200 Hz Bin: ${target[0].toFixed(2)} Hz · ${format(target[1])} µV/√Hz`);
+    const ch=channel.channel, view=channel.latest && el(`show-${ch}`).checked?channelView(data,channel,minHz,maxHz):null;
+    if(!view)continue;
+    if(view.spectrum.length&&view.marker){
+      const values=view.peaks.map((p,i)=>`#${i+1}: ${p[0].toFixed(2)} Hz · ${format(p[1])} µV/√Hz`).join(' | ');
+      peakRows.push(`S${ch+1} — ${values}\n200 Hz Bin: ${view.marker[0].toFixed(2)} Hz · ${format(view.marker[1])} µV/√Hz`);
     }
-    for(const [key,points] of Object.entries({wave,trend,field,spectrum:spectral}))traces[key].push({points,color:colors[ch]});
-    const low=Math.min(...wave.map(p=>p[1])), high=Math.max(...wave.map(p=>p[1]));
+    for(const key of ['wave','trend','field','spectrum'])traces[key].push({points:view[key],color:colors[ch]});
+    const wave=view.wave.length?view.wave:[[0,0]],low=Math.min(...wave.map(p=>p[1])), high=Math.max(...wave.map(p=>p[1]));
     const pad=Math.max((high-low)*.15,1);
     bounds.wave=[Math.min(bounds.wave[0],low-pad),Math.max(bounds.wave[1],high+pad)];
     for(const key of ['trend','field','spectrum'])for(const trace of traces[key])for(const point of trace.points)bounds[key][1]=Math.max(bounds[key][1],point[1]*1.15);
@@ -94,7 +87,7 @@ function draw(){
   plot(el('field-trend'),traces.field,-60,0,bounds.field,'s','nT RMS');
   plot(el('spectrum'),traces.spectrum,minHz,maxHz,bounds.spectrum,'Hz','µV/√Hz');
   el('spectrum-peaks').style.whiteSpace='pre-line';
-  el('spectrum-peaks').textContent=peakRows.length?peakRows.join('\n\n'):'No visible live spectrum. Select a channel and wait for fresh data.';
+  el('spectrum-peaks').textContent=peakRows.length?peakRows.join('\n\n'):window.Onyx?.ready===false?'Converted plots need onyx.':'No visible live spectrum. Select a channel and wait for fresh data.';
 }
 function updateValues(){
   const live=current && current.status==='live' && performance.now()-lastUpdate<1500;
@@ -103,12 +96,14 @@ function updateValues(){
   for(const channel of current.channels){
     const ch=channel.channel,latest=channel.latest;
     if(!latest)continue;
-    if(el(`show-${ch}`).checked)rawRows.push(`S${ch+1}: ${format(latest.ac_rms_V*1e3)} mV AC RMS · ${format(Math.min(...latest.waveform_V)*1e3)} to ${format(Math.max(...latest.waveform_V)*1e3)} mV · ADC clipping: ${latest.clipping?'YES':'no'}`);
-    el(`ac-${ch}`).textContent=format(sensorVoltage(latest.ac_rms_V,ch)*1e6);
-    el(`pp-${ch}`).textContent=format(sensorVoltage(latest.peak_to_peak_V,ch)*1e6);
-    el(`mean-${ch}`).textContent=format(latest.mean_V*1e6);
-    el(`field-${ch}`).textContent=channel.spectrum && sensitivity(ch)?format(fieldValue(channel.spectrum.band_rms_V,ch)):'—';
-    el(`frequency-${ch}`).textContent=channel.spectrum && channel.spectrum.peak_Hz!==null?channel.spectrum.peak_Hz.toFixed(2):'—';
+    const values=channelView(current,channel)?.values;
+    if(el(`show-${ch}`).checked)rawRows.push(values?`S${ch+1}: ${format(values.adc_ac_mV)} mV AC RMS · ${format(values.adc_min_mV)} to ${format(values.adc_max_mV)} mV · ADC clipping: ${values.clipping?'YES':'no'}`
+      :`S${ch+1}: ${latest.ac_rms_V} V AC RMS at the ADC (raw; onyx not loaded) · ADC clipping: ${latest.clipping?'YES':'no'}`);
+    el(`ac-${ch}`).textContent=format(values?.ac_uV);
+    el(`pp-${ch}`).textContent=format(values?.pp_uV);
+    el(`mean-${ch}`).textContent=format(values?.mean_adc_uV);
+    el(`field-${ch}`).textContent=format(values?.field_nT);
+    el(`frequency-${ch}`).textContent=Number.isFinite(values?.peak_Hz)?values.peak_Hz.toFixed(2):'—';
   }
   el('raw-output').textContent=rawRows.join(' | ');
 }

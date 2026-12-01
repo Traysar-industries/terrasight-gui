@@ -1,9 +1,11 @@
 
-6. Go over the code and check if there is still something I should migrate to onyx-demo-sims, here should only lay the endpoints and its surroundings, in the onyx-demo-sims should be the logic (the algo itself), for example, make sure that the coverting from voltage to nT isn't in this project
+6. [x] Go over the code and check if there is still something I should migrate to onyx-demo-sims, here should only lay the endpoints and its surroundings, in the onyx-demo-sims should be the logic (the algo itself), for example, make sure that the coverting from voltage to nT isn't in this project
 
 - [ ] Reminder (2026-12-02): on the Pi run `python3 --version; python3 -c "import numpy; print(numpy.__version__)"` and paste the output to Claude (needed to install onyx on the Pi for todo 6)
 
 7. This project should only be a wrapper to display the data, nothing else should be added, no algo for detecting, calibrations, saving/ reading scans etc add this to your rules so everyone using this repo will follow them (not only me)
+10. Make a branch called deal with file error
+11. Deal with the error that the electromagnetic file is too large
 
 14. Create a new branch called gui improvement
 

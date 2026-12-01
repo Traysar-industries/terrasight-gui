@@ -106,9 +106,13 @@ function drawOverviewVN(){
 function drawOverview(){
   if($('overview').hidden)return;
   drawOverviewVN();
-  const ap=overview.ap,alive=ap?.status==='live',apMode=$('ap-metric').value,apColumns=apMode==='total'?[4]:[1,2,3],apSamples=alive?(ap.samples||[]):[],apEnd=apSamples.at(-1)?.[0]||0;
+  // The Pi sends AP230 gauss; onyx (instruments.ap230) gives [t, x, y, z, |B|] in µT.
+  const ap=overview.ap,alive=ap?.status==='live',apMode=$('ap-metric').value,apColumns=apMode==='total'?[4]:[1,2,3];
+  const apRows=alive&&ap.latest?window.Onyx?.tryCall('ap230_microtesla',{rows:[...(ap.samples||[]),ap.latest]},null):null;
+  const apSamples=apRows?apRows.slice(0,-1):[],apLatest=apRows?.at(-1),apEnd=apSamples.at(-1)?.[0]||0;
   overviewBadge('ap-status',ap?.status||'unreachable');
-  if(alive&&ap.latest)overviewValues('ap-values',apColumns.map(col=>({label:col===4?'|B|':['X','Y','Z'][col-1],value:numberText(ap.latest[col])+' µT',color:col===4?'#c0bf73':traceColors[col-1]})));
+  if(apLatest)overviewValues('ap-values',apColumns.map(col=>({label:col===4?'|B|':['X','Y','Z'][col-1],value:numberText(apLatest[col])+' µT',color:col===4?'#c0bf73':traceColors[col-1]})));
+  else if(alive&&ap.latest)emptyValues('ap-values',`Raw ${ap.latest.slice(1,4).join(' / ')} G · µT needs onyx.`);
   else emptyValues('ap-values',ap?.status==='stopped'?'Acquisition stopped.':'No fresh AP230 readings.');
   overviewChart('ap-overview',apColumns.map(col=>({color:col===4?'#c0bf73':traceColors[col-1],points:apSamples.filter(p=>apEnd-p[0]<=60).map(p=>[p[0]-apEnd,p[col]])})),{unit:'µT',minSpan:5});
   $('ap-overview').setAttribute('aria-label','AP230 '+(apMode==='total'?'total magnetic field':'XYZ magnetic components')+' over the last sixty seconds');
@@ -116,21 +120,24 @@ function drawOverview(){
   const mc=overview.mc,mlive=mc?.status==='live'&&performance.now()-overview.mcFreshAt<2000,mcMode=$('mc-metric').value,traces=[],items=[];
   overviewBadge('mc-status',mc?.status==='live'&&!mlive?'stale':mc?.status||'unreachable');
   const config={trend:{unit:'µV AC RMS',floor:0},wave:{unit:'µV',xunit:'ms',xmin:0,xmax:100},field:{unit:'nT RMS (Estimate)',floor:0},spectrum:{unit:'µV/√Hz',xunit:'Hz',xmin:0,xmax:3000,floor:0}}[mcMode];
+  // onyx (instruments.mc95a_view) applies gain and sensitivity and windows each channel.
   if(mlive)for(const ch of mc.channels||[]){
-    if(!ch.latest)continue;const i=ch.channel,gain=readGain(i),last=ch.latest,end=last.t,color=traceColors[i],history=(ch.history||[]).filter(p=>end-p.t<=60);let points=[],value=null;
-    if(mcMode==='trend'){points=history.map(p=>[p.t-end,p.ac_rms_V/gain*1e6]);value=last.ac_rms_V/gain*1e6;}
-    if(mcMode==='wave'){points=(last.waveform_V||[]).map((v,n)=>[n/mc.sample_rate_Hz*1000,v/gain*1e6]);value=last.peak_to_peak_V/gain*1e6;}
-    if(mcMode==='field'){points=history.filter(p=>Number.isFinite(p.band_rms_V)).map(p=>[p.t-end,p.band_rms_V/gain*100000/readSensitivity(i)]);value=ch.spectrum?.band_rms_V==null?null:ch.spectrum.band_rms_V/gain*100000/readSensitivity(i);}
-    if(mcMode==='spectrum'){points=(ch.spectrum?.frequency_Hz||[]).map((f,n)=>[f,ch.spectrum.asd_V_sqrtHz[n]/gain*1e6]).filter(p=>p[0]<=3000);value=ch.spectrum?.peak_Hz;}
-    traces.push({points,color});items.push({label:'S'+(i+1),value:numberText(value)+(mcMode==='spectrum'?' Hz Peak':mcMode==='field'?' nT':mcMode==='wave'?' µV p-p':' µV'),color});
+    if(!ch.latest)continue;const i=ch.channel,color=traceColors[i];
+    const view=window.Onyx?.tryCall('mc95a_channel_view',{channel:{latest:ch.latest,history:ch.history||[],spectrum:ch.spectrum??null},
+      sample_rate_hz:mc.sample_rate_Hz,gain:readGain(i),sensitivity:readSensitivity(i),min_hz:0,max_hz:3000},null);
+    if(!view)continue;
+    const value={trend:view.values.ac_uV,wave:view.values.pp_uV,field:view.values.field_nT,spectrum:view.values.peak_Hz}[mcMode];
+    traces.push({points:view[mcMode],color});items.push({label:'S'+(i+1),value:numberText(value)+(mcMode==='spectrum'?' Hz Peak':mcMode==='field'?' nT':mcMode==='wave'?' µV p-p':' µV'),color});
   }
-  if(items.length)overviewValues('mc-values',items);else emptyValues('mc-values',mc?.status==='paused'?'Acquisition paused.':'No fresh MC95A readings.');
+  if(items.length)overviewValues('mc-values',items);
+  else emptyValues('mc-values',mc?.status==='paused'?'Acquisition paused.':mlive&&window.Onyx?.ready===false?'Converted MC95A values need onyx.':'No fresh MC95A readings.');
   overviewChart('mc-overview',traces,config);
   const captions={trend:'Sensor-equivalent AC RMS · Last 60 s',wave:'Sensor-equivalent waveform · Latest 100 ms',spectrum:'Voltage amplitude spectral density · 0–3,000 Hz',field:'Estimated single-axis AC field · Approx. 50–1,000 Hz · Last 60 s'};
   $('mc-caption').textContent=captions[mcMode]+'.';$('mc-overview').setAttribute('aria-label','MC95A '+captions[mcMode]);
 }
 for(const id of ['vn-metric','mc-metric','ap-metric'])$(id).onchange=()=>{if(!$('overview').hidden)window.BenchTelemetry.setSpectrumMaximum($('mc-metric').value==='spectrum'?3000:0);drawOverview();};
 window.BenchTelemetry.settings.subscribe(drawOverview);
+window.Onyx?.subscribe(drawOverview);
 new ResizeObserver(()=>{drawOverview();if(overview.lastHealth)overviewHealthDraw();}).observe($('overview'));
 function overviewHealthDraw(){const end=Date.now()/1000;overviewChart('temperature-plot',[{color:'#c0bf73',points:overview.temperatures.map(([t,v])=>[t-end,v])}],{unit:'°C',minSpan:10,threshold:75,gap:5,empty:'Waiting for Pi temperature.'});}
 async function overviewFetch(path){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(2500)});if(!r.ok)throw new Error('Unavailable');return r.json();}

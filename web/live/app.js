@@ -73,9 +73,12 @@ let history = [], after = 0, session = null, drawPending = false, latestSample =
 const calibratedPanel = panels.find(panel => panel.group.key === "calibrated");
 const calibration = new window.LiveCalibrationPanel.LiveCalibrationPanel(
   document.getElementById("live-calibration"), "vn100", recalibrate);
-function calibrate(sample) { sample.calibrated = calibration.apply(sample)?.enu || null; }
+// onyx calibrates a whole batch per call (window.Onyx); without it `calibrated` stays empty.
+function calibrate(samples) {
+  calibration.applyAll(samples).forEach((result, k) => { samples[k].calibrated = result?.enu || null; });
+}
 function recalibrate() {
-  history.forEach(calibrate);
+  calibrate(history);
   calibratedPanel.article.hidden = !calibration.calibration; calibratedPanel.range = null;
   showLatest(); queueDraw();
 }
@@ -149,9 +152,12 @@ function receive(data) {
       history = []; after = 0; session = data.session;
       panels.forEach(panel => { panel.range = null; });
     }
+    const fresh = [];
     for (const sample of data.samples) {
-      if (sample.sequence > after) { calibrate(sample); history.push(sample); after = sample.sequence; }
+      if (sample.sequence > after) { fresh.push(sample); after = sample.sequence; }
     }
+    calibrate(fresh);
+    history.push(...fresh);
     if (history.length) {
       const latestTime = history[history.length - 1].received_ms;
       history = history.filter(sample => sample.received_ms >= latestTime - 60000).slice(-2400);

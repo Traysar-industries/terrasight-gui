@@ -9,7 +9,9 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from browser_setup.onyx_wheel import OnyxWheel  # noqa: E402
 from dashboard.connection import load_connection, validate_pi_url  # noqa: E402
+from dashboard.web_assets import VENDOR  # noqa: E402
 from desktop_tools.preview_handler import READ_APIS, ROUTES, Preview  # noqa: E402,F401  (re-exported)
 from desktop_tools.preview_server import TTLS, PreviewServer  # noqa: E402,F401  (re-exported)
 
@@ -28,6 +30,9 @@ def main(argv=None):
     server = PreviewServer(('127.0.0.1', args.port), Preview, validate_pi_url(args.pi_url))
     server.resolve_pi_host()
     print(f'Local read-only preview: http://127.0.0.1:{args.port}', flush=True)
+    warning = OnyxWheel(VENDOR / 'onyx').version_warning()
+    if warning:
+        print('Warning: ' + warning, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

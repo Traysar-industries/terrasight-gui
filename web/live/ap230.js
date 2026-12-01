@@ -1,13 +1,23 @@
 'use strict';
+/* AP230 view. The Pi sends readings as received, [time, x, y, z] in gauss; onyx
+   (instruments.ap230, through window.Onyx) gives [time, x, y, z, |B|] in µT. Until
+   onyx is ready the raw gauss values are shown without |B|. */
 const $=id=>document.getElementById(id);
 let busy=false,current=null,plotData=null,reachable=false;
 const colors=['#7acbb6','#73b8ff','#f6b56b','#d6b1ff'];
+const RAW={unit:'G',digits:4,axes:[-.65,.65],total:null},CONVERTED={unit:'µT',digits:2,axes:[-65,65],total:[0,115]};
+/** {rows, scale}: onyx's µT rows, or the raw gauss rows when onyx is not ready. */
+function view(rows){
+  const converted=rows.length?window.Onyx?.tryCall('ap230_microtesla',{rows},null):[];
+  return converted?{rows:converted,scale:CONVERTED}:{rows,scale:RAW};
+}
 // Display-only live calibration: calibrated rows are [time, east, north, up, |B|] in nT.
 const calibration=new window.LiveCalibrationPanel.LiveCalibrationPanel($('live-calibration'),'ap230',showCalibrated);
 function showCalibrated(){$('calibrated').hidden=!calibration.calibration;update();draw();}
 showCalibrated();  // a calibration saved in this browser applies as soon as the page opens
+window.Onyx?.subscribe(()=>{update();draw();});
 function calibratedRows(samples){
-  return samples.map(row=>{const result=calibration.apply(row);return result&&[row[0],...result.enu,result.total];}).filter(Boolean);
+  return calibration.applyAll(samples).map((result,k)=>result&&[samples[k][0],...result.enu,result.total]).filter(Boolean);
 }
 async function control(action){
   if(busy)return;busy=true;update();$('error').textContent='';
@@ -26,7 +36,9 @@ function update(){
   const d=current,live=reachable&&d&&d.status==='live';
   $('status').textContent=!reachable?'Pi Unreachable':d.status==='live'?'Live':d.status==='stopped'?'Stopped':d.status==='error'?'Connection Error':d.status==='stale'?'Data Stale':'Waiting for Data';
   $('status').className='badge '+(live?'live':!reachable||d.status==='error'?'disconnected':'waiting');
-  ['x','y','z','total'].forEach((id,i)=>{$(id).textContent=live&&d.latest?d.latest[i+1].toFixed(2):'—';});
+  const shown=live&&d.latest?view([d.latest]):null,reading=shown?.rows[0];
+  ['x','y','z','total'].forEach((id,i)=>{const value=reading?.[i+1];$(id).textContent=Number.isFinite(value)?value.toFixed(shown.scale.digits):'—';});
+  for(const id of ['x-unit','y-unit','z-unit'])if($(id))$(id).textContent=(shown?.scale||CONVERTED).unit;
   const calibrated=live&&d.latest?calibration.apply(d.latest):null;calibration.showResult(calibrated);
   ['cal-east','cal-north','cal-up','cal-total'].forEach((id,i)=>{
     $(id).textContent=calibrated?(Math.round(i<3?calibrated.enu[i]:calibrated.total)+0).toLocaleString():'—';});
@@ -60,11 +72,12 @@ function chart(id,columns,min,max,samples,unit){
   if(!samples.length){c.fillStyle='#a4b6c7';c.textAlign='center';c.fillText('Start AP230 to see live readings',(left+right)/2,(top+bottom)/2);}
 }
 function draw(){
-  const samples=plotData?.samples||[];
-  chart('axes-plot',[1,2,3],-65,65,samples,'µT');chart('total-plot',[4],0,115,samples,'µT');
+  const samples=plotData?.samples||[],{rows,scale}=view(samples);
+  chart('axes-plot',[1,2,3],...scale.axes,rows,scale.unit);
+  if(scale.total)chart('total-plot',[4],...scale.total,rows,scale.unit);else chart('total-plot',[],0,1,[],'|B| needs onyx');
   if(!calibration.calibration)return;
-  const rows=calibratedRows(samples);
-  chart('calibrated-axes-plot',[1,2,3],-65000,65000,rows,'nT');chart('calibrated-total-plot',[4],0,115000,rows,'nT');
+  const calibratedSamples=calibratedRows(samples);
+  chart('calibrated-axes-plot',[1,2,3],-65000,65000,calibratedSamples,'nT');chart('calibrated-total-plot',[4],0,115000,calibratedSamples,'nT');
 }
 new ResizeObserver(draw).observe(document.body);
 function receive(data){

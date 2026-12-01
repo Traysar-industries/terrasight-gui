@@ -1,9 +1,21 @@
 /* Tests the pages of web/offline/offline.js (the Offline Data view): opening magnetic and
    electromagnetic files, the status line, the |B| graphs (ticks, trace, heading), clicking a
    graph to open its per-axis page with a marker, rotating and resetting the axis frame, going
-   back, and redrawing on resize. Frame and phasor math is checked in scan_views.cjs. */
+   back, and redrawing on resize. The graphs are onyx's (scans.views.axis_frame, tested in
+   onyx-demo-sims): onyx is a stub whose canned graphs depend only on the sensor and angles. */
 const assert = require('node:assert/strict');
 const { offlinePage, flush, file, reply } = require('./fake_page.cjs');
+const { onyxStub } = require('../onyx_stub.cjs');
+const graph = (title, unit, name, values) => ({ title, unit, traces: { [name]: values } });
+const MAGNITUDE = { magnetic: () => graph('Magnetic |B|', 'nT', '|B|', [5, NaN, 2]),
+  electromagnetic: () => graph('Electromagnetic |B| (peak)', 'nT', '|B|', [1, 1]) };
+function axes({ key, phi_deg: phi }) {
+  if (key === 'electromagnetic') return ['E', 'N', 'U'].map(n => graph(`|B_${n}|`, 'nT', n, [1, 1]))
+    .concat(['E', 'N', 'U'].map(n => graph(`phase ${n}`, 'deg', n, [0, 0])));
+  const prime = phi ? '′' : '', first = phi ? [4, -3, 0] : [3, 4, 0];
+  return ['E', 'N', 'U'].map((n, k) => graph(`Magnetic B along ${n}${prime}`, 'nT', `B_${n}${prime}`, [first[k], 1, 0]));
+}
+const onyx = onyxStub({ offline_register: 3, offline_magnitude: ({ key }) => MAGNITUDE[key](), offline_axes: axes });
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message} ${a} != ${b}`);
 const MAIN_HINT = 'x = sample index from start · click for the per-axis graphs';
 
@@ -11,7 +23,7 @@ const MAIN_HINT = 'x = sample index from start · click for the per-axis graphs'
   const requests = [], resized = [];
   let answer;
   const { node, run, events, context } = offlinePage((url, options) => { requests.push([url, JSON.parse(options.body)]); return answer; },
-    { ResizeObserver: class { constructor(fn) { resized.push(fn); } observe() {} } });
+    { ResizeObserver: class { constructor(fn) { resized.push(fn); } observe() {} }, Onyx: onyx });
   const COLORS = [...context.ScanPlot.COLORS], MARKER = context.ScanPlot.THEME.marker;
   const text = id => node(id).textContent;
   const choose = async (sensor, chosen) => { const input = { files: [chosen], value: 'C:\\fakepath\\x' };
@@ -62,8 +74,9 @@ const MAIN_HINT = 'x = sample index from start · click for the per-axis graphs'
   const marker = east.calls.filter(c => ['moveTo', 'lineTo'].includes(c.name) && c.strokeStyle === MARKER).map(c => c.args);
   assert.deepEqual(marker, [[333, 32], [333, 178]], 'the marker spans the plot at sample 1');
 
-  // phi = 90° turns the first axis from E toward N: B = (3, 4, 0) reads (4, -3, 0) in the primed frame.
+  // phi = 90°: onyx is asked for the rotated frame and its graphs replace the shown ones.
   node('phi').value = '90'; node('phi').oninput();
+  assert.deepEqual(onyx.named('offline_axes').at(-1), { key: 'magnetic', theta_deg: 0, phi_deg: 90 });
   assert.equal(text('phi-value'), '90°');
   assert.deepEqual(run('axisEntries.map(e=>e.graph.title)'), ['Magnetic B along E′', 'Magnetic B along N′', 'Magnetic B along U′']);
   run("axisEntries.map(e=>Object.values(e.graph.traces)[0][0])").forEach((v, k) => close(v, [4, -3, 0][k], 'rotated first sample'));

@@ -1,19 +1,15 @@
-"""Single-owner MCC172 CH0/CH1 acquisition for the local bench display."""
+"""Single-owner MCC172 CH0/CH1 acquisition for the local bench display.
+
+Block statistics and spectra are onyx's (``instruments.mc95a.block_stats`` and
+``instruments.mc95a_spectrum.spectrum``); this module only acquires and keeps
+them for the dashboard.
+"""
 from collections import deque
-import math
 import threading
 import time
-from sensors.mc95a_spectrum import spectrum
 
-
-def summarize(values):
-    if not values or not all(math.isfinite(v) for v in values):
-        raise ValueError("Empty or non-finite ADC block")
-    mean = sum(values) / len(values)
-    return {"mean_V": mean, "rms_V": math.sqrt(sum(v*v for v in values)/len(values)),
-            "ac_rms_V": math.sqrt(sum((v-mean)**2 for v in values)/len(values)),
-            "peak_to_peak_V": max(values)-min(values),
-            "clipping": any(abs(v) >= 4.99 for v in values)}
+from instruments.mc95a import block_stats
+from instruments.mc95a_spectrum import spectrum
 
 
 class MC95AReader:
@@ -93,7 +89,7 @@ class MC95AReader:
     def publish(self, channel_values, rate):
         if len(channel_values) != self.channel_count or len({len(v) for v in channel_values}) != 1:
             raise ValueError("Equally sized blocks for all configured channels are required")
-        stats = [summarize(values) for values in channel_values]
+        stats = [block_stats(values) for values in channel_values]
         spectra = []
         for ch, values in enumerate(channel_values):
             self.spectral_samples[ch].extend(values)

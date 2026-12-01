@@ -1,4 +1,4 @@
-"""Tests of sensors/recording.py: VN-100 CSV recording started and stopped over the dashboard API."""
+"""Tests of sensors/vn100.py recording: VN-100 CSV recording (onyx ScanRecorder) started and stopped over the dashboard API."""
 import csv
 from pathlib import Path
 import tempfile

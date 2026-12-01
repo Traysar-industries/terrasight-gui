@@ -1,7 +1,7 @@
 """Tests of sensors/ap230_capture_session.py: one finite capture on a fake serial port.
 
-Rows are ASCII gauss; stored values are microtesla (1 G = 100 uT), so
-+0.3000 -0.4000 +0.0000 G is (30, -40, 0) uT with |B| = 50 uT (3-4-5 triangle).
+Rows are ASCII gauss and are stored as received, in onyx's ``magnetic_*_gauss``
+columns: +0.3000 -0.4000 +0.0000 G is the row (0.3, -0.4, 0).
 """
 import csv
 import json
@@ -39,14 +39,14 @@ class CaptureTests(unittest.TestCase):
         with serial.patch(session, ap230_serial):
             return AP230Capture('/dev/fake', seconds, self.path).run()
 
-    def test_rows_are_written_in_microtesla_until_disconnect(self):
+    def test_rows_are_written_in_gauss_until_disconnect(self):
         summary = self.capture(FakeSerial([ROW_A, b'\nnoise\r+0.1000 +0.0000 -0.1000\r', b'']))
         self.assertEqual((summary['samples'], summary['nonmeasurement_lines']), (2, 1))
         self.assertEqual(summary['error'], 'OSError: Serial connection stopped returning bytes.')
         with (self.path / 'samples.csv').open(newline='') as data:
             rows = list(csv.reader(data))
-        self.assertEqual(rows[0][2:], ['x_uT', 'y_uT', 'z_uT', 'magnitude_uT'])
-        self.assertEqual([float(v) for v in rows[1][2:]], [30.0, -40.0, 0.0, 50.0])
+        self.assertEqual(rows[0][2:], ['magnetic_x_gauss', 'magnetic_y_gauss', 'magnetic_z_gauss'])
+        self.assertEqual([float(v) for v in rows[1][2:]], [0.3, -0.4, 0.0])
         self.assertEqual((self.path / 'raw.bin').read_bytes(), ROW_A + b'\nnoise\r+0.1000 +0.0000 -0.1000\r')
 
     def test_summary_file_matches_the_returned_summary(self):

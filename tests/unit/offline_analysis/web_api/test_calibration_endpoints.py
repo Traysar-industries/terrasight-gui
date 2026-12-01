@@ -5,6 +5,7 @@ Fitting checks run only where numpy and the onyx calibration package import.
 import unittest
 
 from api_helpers import FIT_AVAILABLE, calibration_text, post
+from calibration_model import BAR_GYORA_ENU_NT, DEFAULT_REFERENCE_NT
 from offline_analysis import web_api
 from offline_analysis.web_api.calibration_endpoints import MISSING_ONYX, CalibrationEndpoints
 from analysis_helpers import mag_scan
@@ -23,7 +24,7 @@ class CalibrationEndpointsTest(unittest.TestCase):
     def test_fit_without_onyx_is_503_with_the_reason(self):
         reply = post('/api/calibration/fit', {})
         self.assertEqual(reply.status, 503)
-        self.assertIn('onyx scans, calibration', reply.body['error'])
+        self.assertIn('onyx-calibration package', reply.body['error'])
 
     @unittest.skipIf(FIT_AVAILABLE, 'onyx calibration is installed here')
     def test_fit_file_without_onyx_is_503(self):
@@ -34,7 +35,7 @@ class CalibrationEndpointsTest(unittest.TestCase):
         import numpy as np
         from calibration_model import model
         reply = post('/api/calibration/fit-file', {'name': 'cal.csv', 'text': calibration_text(True),
-                                                    'reference_nt': web_api.DEFAULT_REFERENCE_NT})
+                                                    'reference_nt': DEFAULT_REFERENCE_NT})
         self.assertEqual(reply.status, 200, reply.body)
         summary = reply.body['summary']
         self.assertEqual((summary['method'], summary['rows'], reply.body['file_rows']), ('imu', 80, 80))
@@ -70,7 +71,7 @@ class CalibrationEndpointsTest(unittest.TestCase):
         channels = ['Bx [nT]', 'By [nT]', 'Bz [nT]', 'yaw [deg]', 'pitch [deg]', 'roll [deg]']
         reply = post('/api/calibration/fit', {'name': 'cal.csv', 'text': text, 'start': 0, 'end': 79,
                                                'channels': channels, 'method': 'auto',
-                                               'reference_nt': web_api.DEFAULT_REFERENCE_NT, 'mounting': 'enu'})
+                                               'reference_nt': DEFAULT_REFERENCE_NT, 'mounting': 'enu'})
         self.assertEqual(reply.status, 200, reply.body)
         summary = reply.body['summary']
         self.assertEqual((summary['method'], summary['rows']), ('imu', 80))
@@ -79,7 +80,7 @@ class CalibrationEndpointsTest(unittest.TestCase):
                                                   'calibration': reply.body['calibration_json']})
         self.assertEqual(applied.status, 200, applied.body)
         self.assertTrue(applied.body['csv'].startswith('time [s],B_east_nT,B_north_nT,B_up_nT,B_total_nT\n'))
-        self.assertAlmostEqual(applied.body['summary']['b_total_mean_nt'], web_api.DEFAULT_REFERENCE_NT, delta=0.01)
+        self.assertAlmostEqual(applied.body['summary']['b_total_mean_nt'], DEFAULT_REFERENCE_NT, delta=0.01)
         # Deselecting the attitude channels makes 'auto' fall back to the ellipsoid method.
         ellipsoid = post('/api/calibration/fit', {'name': 'cal.csv', 'text': text, 'start': 0, 'end': 79,
                                                    'channels': channels[:3], 'reference_nt': 45000})

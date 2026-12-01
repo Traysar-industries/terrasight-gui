@@ -21,8 +21,7 @@ if __name__ == '__main__':  # run by path: make the repository root importable
 from dashboard.web_assets import ASSETS
 from sensors.vn100 import Measurements, VN100Reader
 
-SCRIPTS = ("app.js", "pose.js", "capsule.js", "telemetry.js", "live-calibration.js",
-           "live-calibration-sensors.js", "live-calibration-panel.js")
+SCRIPTS = ("app.js", "pose.js", "capsule.js", "telemetry.js", "onyx-runtime.js", "live-calibration-panel.js")
 FILES = {"/": ("index.html", "text/html"), "/vn100-reference.png": ("vn100-reference.png", "image/png"),
          "/style.css": ("style.css", "text/css"), **{"/" + name: (name, "text/javascript") for name in SCRIPTS}}
 

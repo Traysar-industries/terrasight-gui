@@ -20,9 +20,10 @@ POST /api/offline/load         {sensor, name, text} -> B vectors in nT and the
 POST /api/offline/calibrate    {name, text, calibration} -> calibrated B east/north/
                                up vectors in nT and the calibration's angles
 
-Every POST works on the onyx ``scans``, ``calibration`` and ``navigation``
-packages (numpy, scipy, Python 3.12+); without them they answer 503 with the
-reason, and the status endpoint says so. This package itself imports without
+Every POST calls onyx (the onyx-calibration package: ``scans.views``,
+``calibration``, ``navigation``; numpy, scipy, Python 3.12+), which holds all
+the analysis; without it they answer 503 with the reason, and the status
+endpoint says so. This package itself imports without
 them, so the Pi dashboard starts either way. Callers check the request origin
 before handing a POST to ``serve``.
 
@@ -30,7 +31,6 @@ before handing a POST to ``serve``.
 ``request_fields`` validates the JSON body and ``reply`` writes the response.
 The module-level ``handles``, ``handle`` and ``serve`` use one shared router.
 """
-from offline_analysis.magnetic_calibration.reference import DEFAULT_REFERENCE_NT
 from offline_analysis.web_api.calibration_endpoints import MISSING_ONYX, CalibrationEndpoints
 from offline_analysis.web_api.reply import Reply
 from offline_analysis.web_api.router import MAX_BODY_BYTES, NEEDS_ONYX, POST_ROUTES, STATUS_PATH, WebApiRouter
@@ -41,6 +41,6 @@ handle = ROUTER.handle
 serve = ROUTER.serve
 calibration_support = CalibrationEndpoints.support
 
-__all__ = ['DEFAULT_REFERENCE_NT', 'MAX_BODY_BYTES', 'MISSING_ONYX', 'NEEDS_ONYX', 'POST_ROUTES',
+__all__ = ['MAX_BODY_BYTES', 'MISSING_ONYX', 'NEEDS_ONYX', 'POST_ROUTES',
            'ROUTER', 'STATUS_PATH', 'CalibrationEndpoints', 'Reply', 'WebApiRouter', 'calibration_support',
            'handle', 'handles', 'serve']

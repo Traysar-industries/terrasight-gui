@@ -15,6 +15,6 @@
     try{service.next(sensor);service.start(sensor);}catch(error){button('status').textContent=error.message;}
   };
   button('stop').onclick=()=>service.stop(sensor);
-  button('download').onclick=()=>service.download(sensor);
+  button('download').onclick=()=>{try{service.download(sensor);}catch(error){button('status').textContent=error.message;}};
   service.subscribe(update);
 })();

@@ -1,4 +1,4 @@
-"""Tests of sensors/ap230_serial.py: the AP230 row format (gauss to microtesla) and port setup."""
+"""Tests of sensors/ap230_serial.py: the AP230 row format (gauss, as received) and port setup."""
 import unittest
 
 import posix_stubs  # noqa: F401  (lets the serial sensor modules import on Windows)
@@ -8,11 +8,10 @@ from sensors.ap230_serial import configure_port, parse_row
 
 
 class ParseRowTests(unittest.TestCase):
-    """parse_row: gauss text to uT, and refusal of incomplete or garbled rows."""
+    """parse_row: gauss text to numbers, and refusal of incomplete or garbled rows."""
 
     def test_units_and_incomplete_or_garbled_rows(self):
-        # 1 G = 100 uT: (0.3, -0.4, 0) G -> (30, -40, 0) uT and |B| = 50 uT.
-        self.assertEqual(parse_row(b' A +0.3000 -0.4000 +0.0000 '), [30, -40, 0, 50])
+        self.assertEqual(parse_row(b' A +0.3000 -0.4000 +0.0000 '), [0.3, -0.4, 0.0])
         for line in [b'+0.3000 -0.4000', b'junk +0.3000 -0.4000 +0.0000',
                      b'\x00+0.3000 -0.4000 +0.0000']:
             self.assertIsNone(parse_row(line))
@@ -20,7 +19,7 @@ class ParseRowTests(unittest.TestCase):
     def test_d_prefix_and_negative_values(self):
         values = parse_row(b'D -0.0100 +0.0000 +0.0000')
         self.assertIsNotNone(values)
-        self.assertAlmostEqual((values or [0])[0], -1.0, delta=1e-12)  # -0.01 G = -1 uT
+        self.assertAlmostEqual((values or [0])[0], -0.01, delta=1e-12)
         self.assertIsNone(parse_row(b'+0.100 +0.0000 +0.0000'), 'four decimals are required')
 
 

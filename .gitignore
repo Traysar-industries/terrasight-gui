@@ -31,3 +31,6 @@ restore_pi_network.py
 # Test coverage data
 .coverage
 .coverage.*
+
+# Browser runtime and onyx wheel (python -m browser_setup)
+web/vendor/

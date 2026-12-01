@@ -14,7 +14,9 @@ import sys
 if __name__ == '__main__':  # run by path: make the repository root importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from browser_setup.onyx_wheel import OnyxWheel
 from dashboard.bench_handler import BenchHandler
+from dashboard.web_assets import VENDOR
 from dashboard.vn100_control import BenchMeasurements, VNControl
 from sensors.ap230 import AP230Reader, DEFAULT_DEVICE as AP230_DEVICE
 from sensors.mc95a import MC95AReader
@@ -45,6 +47,8 @@ def main():
     server=make_bench_server(args.host,args.port,measurements,mc,health,vn,ap)
     mc.start();health.start()
     print(f'Terrasight Bench: http://mypi.local:{args.port} — acquisition starts stopped',flush=True)
+    warning=OnyxWheel(VENDOR/'onyx').version_warning()
+    if warning:print('Warning: '+warning,flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:print('Stopping unified bench dashboard',flush=True)
     finally:server.server_close();health.stop();mc.stop();vn.stop();ap.stop()
