@@ -3,7 +3,7 @@
 
 - [ ] Reminder (2026-12-02): on the Pi run `python3 --version; python3 -c "import numpy; print(numpy.__version__)"` and paste the output to Claude (needed to install onyx on the Pi for todo 6)
 
-7. This project should only be a wrapper to display the data, nothing else should be added, no algo for detecting, calibrations, saving/ reading scans etc add this to your rules so everyone using this repo will follow them (not only me)
+7. [x] This project should only be a wrapper to display the data, nothing else should be added, no algo for detecting, calibrations, saving/ reading scans etc add this to your rules so everyone using this repo will follow them (not only me)
 10. Make a branch called deal with file error
 11. Deal with the error that the electromagnetic file is too large
 
