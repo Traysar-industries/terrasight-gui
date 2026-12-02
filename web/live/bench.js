@@ -108,11 +108,11 @@ function drawOverview(){
   drawOverviewVN();
   // The Pi sends AP230 gauss; onyx (instruments.ap230) gives [t, x, y, z, |B|] in µT.
   const ap=overview.ap,alive=ap?.status==='live',apMode=$('ap-metric').value,apColumns=apMode==='total'?[4]:[1,2,3];
-  const apRows=alive&&ap.latest?window.Onyx?.tryCall('ap230_microtesla',{rows:[...(ap.samples||[]),ap.latest]},null):null;
+  const apRows=alive&&ap.latest?window.Onyx?.tryCall('ap230_microtesla',{rows:window.Ap230Frame.rowsToImu([...(ap.samples||[]),ap.latest])},null):null;
   const apSamples=apRows?apRows.slice(0,-1):[],apLatest=apRows?.at(-1),apEnd=apSamples.at(-1)?.[0]||0;
   overviewBadge('ap-status',ap?.status||'unreachable');
   if(apLatest)overviewValues('ap-values',apColumns.map(col=>({label:col===4?'|B|':['X','Y','Z'][col-1],value:numberText(apLatest[col])+' µT',color:col===4?'#c0bf73':traceColors[col-1]})));
-  else if(alive&&ap.latest)emptyValues('ap-values',`Raw ${ap.latest.slice(1,4).join(' / ')} G · µT needs onyx.`);
+  else if(alive&&ap.latest)emptyValues('ap-values',`Raw ${window.Ap230Frame.rowToImu(ap.latest).slice(1,4).join(' / ')} G · µT needs onyx.`);
   else emptyValues('ap-values',ap?.status==='stopped'?'Acquisition stopped.':'No fresh AP230 readings.');
   overviewChart('ap-overview',apColumns.map(col=>({color:col===4?'#c0bf73':traceColors[col-1],points:apSamples.filter(p=>apEnd-p[0]<=60).map(p=>[p[0]-apEnd,p[col]])})),{unit:'µT',minSpan:5});
   $('ap-overview').setAttribute('aria-label','AP230 '+(apMode==='total'?'total magnetic field':'XYZ magnetic components')+' over the last sixty seconds');

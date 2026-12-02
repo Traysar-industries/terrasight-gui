@@ -8,8 +8,9 @@ const colors=['#7acbb6','#73b8ff','#f6b56b','#d6b1ff'];
 const RAW={unit:'G',digits:4,axes:[-.65,.65],total:null},CONVERTED={unit:'µT',digits:2,axes:[-65,65],total:[0,115]};
 /** {rows, scale}: onyx's µT rows, or the raw gauss rows when onyx is not ready. */
 function view(rows){
-  const converted=rows.length?window.Onyx?.tryCall('ap230_microtesla',{rows},null):[];
-  return converted?{rows:converted,scale:CONVERTED}:{rows,scale:RAW};
+  const imuRows=window.Ap230Frame.rowsToImu(rows);  // sensor axes -> IMU axes (temporary, see ap230-frame.js)
+  const converted=imuRows.length?window.Onyx?.tryCall('ap230_microtesla',{rows:imuRows},null):[];
+  return converted?{rows:converted,scale:CONVERTED}:{rows:imuRows,scale:RAW};
 }
 // Display-only live calibration: calibrated rows are [time, east, north, up, |B|] in nT.
 const calibration=new window.LiveCalibrationPanel.LiveCalibrationPanel($('live-calibration'),'ap230',showCalibrated);
