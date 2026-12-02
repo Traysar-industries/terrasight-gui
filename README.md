@@ -33,8 +33,8 @@ Python 3.12 or newer on Raspberry Pi OS (the bench Pi has 3.13.5) with the onyx-
 Install or update onyx on the Pi (repeat after every onyx change, so the Pi, its pages and the Mac run the same onyx):
 
 ```bash
-# On your computer: build the wheel with terrasight-simulations-and-algorithms (its own environment) and copy it to the Pi
-cd ../terrasight-simulations-and-algorithms && python -m distribution --out ~/onyx-wheel
+# On your computer: download onyx's newest released wheel (gh auth login first) and copy it to the Pi
+gh release download --repo Traysar-industries/terrasight-simulations-and-algorithms --pattern '*.whl' --dir ~/onyx-wheel --clobber
 scp ~/onyx-wheel/onyx_calibration-*.whl <pi-user>@<pi-host>:~/
 
 # On the Pi: numpy and scipy come from PyPI as 64-bit ARM wheels, so `uname -m` must print aarch64
@@ -90,8 +90,8 @@ This project only displays data and serves it. Every algorithm, unit conversion,
 Set up the browser runtime once per checkout, and again after onyx changes; then restart the dashboard or preview, which index `web/` at start:
 
 ```bash
-.venv/bin/python -m browser_setup                 # Pyodide 314.0.8 + numpy (hash-checked) and the wheel built from ../terrasight-simulations-and-algorithms
-.venv/bin/python -m browser_setup --wheel FILE    # on the Pi: use an already built onyx wheel
+.venv/bin/python -m browser_setup                 # Pyodide 314.0.8 + numpy (hash-checked) and onyx's highest GitHub release wheel (needs gh, logged in)
+.venv/bin/python -m browser_setup --wheel FILE    # a wheel file instead: the Pi offline, or an unreleased onyx change
 ```
 
 The files go to the git-ignored `web/vendor/` (about 16 MB; the browser caches them for a day). The dashboard and preview print a warning when the served wheel's version differs from the onyx the server imports.
@@ -111,7 +111,7 @@ Open AP230 JSON with **Open Magnetic…** in Offline Data or **Open Scan…** in
 | `sensors/` | Runs on the Pi and owns the hardware. `vn100.py`: serial connection, framing, checksum validation, decoding, retry, bounded measurement store and CSV recording (onyx `ScanRecorder`). `ap230.py` and `mc95a.py`: the other readers (MC95A statistics and spectra by onyx); `ap230_serial.py`: the AP230 row format and port setup. `ap230_capture.py` (+ `ap230_capture_session.py`) and `mc95a_capture_three.py`: standalone finite captures, written with onyx |
 | `dashboard/` | HTTP servers. `bench_app.py`: the unified dashboard's entry point; `bench_handler.py`: its pages, telemetry and controls; `vn100_control.py`: its VN-100 start/stop. `vn100_app.py` and `mc95a_app.py`: the single-sensor servers it builds on. `connection.py`: local Pi connection settings. `pi_health.py`: Pi temperature and throttling. `web_assets.py`: finds a page file by name anywhere under `web/` |
 | `offline_analysis/` | `web_api/`: the JSON endpoints of the Calibration and Offline Data views (`router.py`, `scan_endpoints.py`, `calibration_endpoints.py`, `request_fields.py`, `reply.py`). They validate the request and call onyx (`scans.views`, `calibration`, `navigation`), imported only per request |
-| `browser_setup/` | `python -m browser_setup`: downloads the pinned Pyodide runtime and numpy (`pyodide_vendor.py`) and builds or copies the onyx wheel with its manifest (`onyx_wheel.py`) into the git-ignored `web/vendor/` |
+| `browser_setup/` | `python -m browser_setup`: downloads the pinned Pyodide runtime and numpy (`pyodide_vendor.py`) and the onyx wheel of its highest GitHub release (`onyx_release.py`, via `gh`) or a given file, with its manifest (`onyx_wheel.py`) into the git-ignored `web/vendor/` |
 | `desktop_tools/` | Run on the Mac, never the Pi. `preview_theme.py`: local read-only preview (`preview_handler.py`, `preview_server.py`). `connect_pi.py`: joins the Pi's shared tmux session |
 | `examples/` | Mock files to try the Calibration and Offline Data tabs: a calibration tumble, its fitted calibration and a survey scan. onyx makes them: `py -3 examples/bench_mock_data.py --out <folder>` in terrasight-simulations-and-algorithms |
 | `web/` | Browser-only values, plots, and connection status. `pages/` (HTML), `assets/` (style, font licence, housing photo), `live/` (instrument views, VN-100 pose and capsule), `live_calibration/`, `offline/` (Calibration and Offline Data), `recordings/`, `onyx/` (the onyx runtime: Pyodide loader and call bridge), and the git-ignored `vendor/`. Pages keep flat URLs such as `/pose.js`; the servers look each name up with `web_assets.py` |

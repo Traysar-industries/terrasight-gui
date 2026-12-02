@@ -1,6 +1,5 @@
-"""Tests of browser_setup/onyx_wheel.py: building or copying the onyx wheel, its manifest and version check."""
+"""Tests of browser_setup/onyx_wheel.py: copying the onyx wheel, its manifest and version check."""
 import json
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,7 +10,7 @@ WHEEL = 'onyx_calibration-1.2.3-py3-none-any.whl'
 
 
 class OnyxWheelTests(unittest.TestCase):
-    """build runs onyx's builder; copy takes a wheel; both publish the manifest."""
+    """copy takes a wheel onyx built and publishes it with the router and the manifest."""
 
     def setUp(self):
         """A temporary wheel folder."""
@@ -19,35 +18,17 @@ class OnyxWheelTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.folder = self.root / 'vendor' / 'onyx'
-        self.command: list[str] = []
-        self.cwd = Path()
 
-    def builder(self, returncode=0):
-        """A fake ``python -m distribution`` that writes the wheel and prints its path."""
-        def run(command, cwd):
-            self.command, self.cwd = list(command), cwd
-            out = Path(command[-1])
-            if returncode == 0:
-                (out / WHEEL).write_bytes(b'wheel')
-            return subprocess.CompletedProcess(command, returncode, f'{out / WHEEL}\n' if returncode == 0 else '',
-                                               'pip wheel failed')
-        return run
-
-    def test_build_uses_onyx_and_writes_the_manifest(self):
-        (self.folder).mkdir(parents=True)
+    def test_copy_replaces_the_old_wheel_and_writes_the_manifest(self):
+        self.folder.mkdir(parents=True)
         (self.folder / 'onyx_calibration-1.0.0-py3-none-any.whl').write_bytes(b'old')
-        wheel = OnyxWheel(self.folder, self.builder()).build(self.root / 'terrasight-simulations-and-algorithms')
+        (self.root / WHEEL).write_bytes(b'wheel')
+        wheel = OnyxWheel(self.folder).copy(self.root / WHEEL)
         self.assertEqual(wheel.name, WHEEL)
-        self.assertEqual(self.command[1:4], ['-m', 'distribution', '--out'])
-        self.assertEqual(self.cwd, self.root / 'terrasight-simulations-and-algorithms')
         self.assertEqual(json.loads((self.folder / MANIFEST).read_text()),
                          {'wheel': WHEEL, 'version': '1.2.3', 'api': 'onyx_api.py'})
         self.assertEqual([p.name for p in self.folder.glob('*.whl')], [WHEEL])
         self.assertEqual((self.folder / 'onyx_api.py').read_bytes(), ROUTER.read_bytes())
-
-    def test_build_failure(self):
-        with self.assertRaisesRegex(RuntimeError, 'pip wheel failed'):
-            OnyxWheel(self.folder, self.builder(1)).build(self.root)
 
     def test_copy_and_versions(self):
         source = self.root / WHEEL

@@ -1,9 +1,9 @@
 """The onyx-calibration wheel the pages load in Pyodide, and its manifest ``onyx-wheel.json``.
 
-``OnyxWheel.build`` asks a terrasight-simulations-and-algorithms checkout to build its wheel
-(``python -m distribution --out``: the build code is onyx's) and ``copy``
-takes an already built wheel (on the Pi). Both copy this project's call
-router ``browser_api/onyx_api.py`` beside it and write ``onyx-wheel.json``
+``OnyxWheel.copy`` takes a wheel that onyx built (a GitHub release from
+``onyx_release``, or a file given on the command line; this project never
+builds onyx), copies this project's call
+router ``browser_api/onyx_api.py`` beside it and writes ``onyx-wheel.json``
 (wheel file name, version and router file name), which the pages read to
 find them. ``version_warning`` tells a server when the served wheel differs from
 the onyx it imports itself, so browser and server never run different onyx.
@@ -12,24 +12,14 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
-import sys
 from importlib import metadata
 from pathlib import Path
-from typing import Callable, Optional, Sequence
+from typing import Optional
 
 DISTRIBUTION = 'onyx-calibration'
 MANIFEST = 'onyx-wheel.json'
 ROUTER = Path(__file__).resolve().parents[1] / 'browser_api' / 'onyx_api.py'
 """The call router the pages import in Pyodide as ``onyx_api``."""
-
-Runner = Callable[[Sequence[str], Path], 'subprocess.CompletedProcess[str]']
-
-
-def run(command: Sequence[str], cwd: Path) -> 'subprocess.CompletedProcess[str]':
-    """Run ``command`` in ``cwd``, capturing its text output."""
-    return subprocess.run(list(command), cwd=cwd, capture_output=True, text=True, check=False)
-
 
 def installed_version() -> Optional[str]:
     """The onyx-calibration version this Python imports, or None when it is not installed."""
@@ -42,21 +32,12 @@ def installed_version() -> Optional[str]:
 class OnyxWheel:
     """The wheel folder ``folder`` (``web/vendor/onyx``)."""
 
-    def __init__(self, folder: Path, runner: Runner = run, router: Path = ROUTER) -> None:
-        """Manage ``folder``; ``runner`` executes onyx's wheel builder; ``router`` is published with the wheel."""
-        self.folder, self.runner, self.router = Path(folder), runner, Path(router)
-
-    def build(self, onyx: Path) -> Path:
-        """Build the wheel of the onyx checkout ``onyx`` into the folder; RuntimeError when that fails."""
-        self.folder.mkdir(parents=True, exist_ok=True)
-        result = self.runner([sys.executable, '-m', 'distribution', '--out', str(self.folder.resolve())], Path(onyx))
-        lines = result.stdout.strip().splitlines()
-        if result.returncode != 0 or not lines:
-            raise RuntimeError(f'onyx could not build its wheel: {result.stderr.strip() or result.stdout.strip()}')
-        return self.publish(Path(lines[-1]))
+    def __init__(self, folder: Path, router: Path = ROUTER) -> None:
+        """Manage ``folder``; ``router`` is published with the wheel."""
+        self.folder, self.router = Path(folder), Path(router)
 
     def copy(self, wheel: Path) -> Path:
-        """Copy an already built ``wheel`` into the folder."""
+        """Copy an already built ``wheel`` into the folder and publish it."""
         self.folder.mkdir(parents=True, exist_ok=True)
         target = self.folder / Path(wheel).name
         if Path(wheel).resolve() != target.resolve():
