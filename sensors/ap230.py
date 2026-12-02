@@ -1,8 +1,8 @@
 """Controlled AP230 serial acquisition for the unified bench dashboard.
 
 ``AP230Reader`` runs one background thread that opens the interface box at
-9600 baud 8N1, asks for Auto-Send and keeps the last 2,400 readings (microtesla,
-Pi receipt times). Start and stop come from the dashboard; errors stop the thread
+9600 baud 8N1, asks for Auto-Send and keeps the last 2,400 readings (gauss as
+received, Pi receipt times; viewers convert them with onyx ``instruments.ap230``). Start and stop come from the dashboard; errors stop the thread
 and are reported in ``snapshot``.
 """
 from collections import deque
@@ -13,6 +13,7 @@ import threading
 import time
 from typing import Any
 
+from scans.files.capture_summary import CaptureSummary
 from sensors.ap230_serial import configure_port, parse_row
 
 DEFAULT_DEVICE = '/dev/serial/by-id/usb-APS_Applied_Physics_USB_Interface_Box_AP0D3YPD-if00-port0'
@@ -89,9 +90,7 @@ class AP230Reader:
 
     def _rate_hz(self) -> float | None:
         """Readings per second between the first and last reading (call with the lock held)."""
-        if self.first is None or self.last is None or self.count < 2 or self.last <= self.first:
-            return None
-        return (self.count - 1) / (self.last - self.first)
+        return CaptureSummary.observed_rate_hz(self.count, self.first, self.last)
 
     def run(self):
         """Thread body: open the port, read until stopped; an error is kept for ``snapshot``."""

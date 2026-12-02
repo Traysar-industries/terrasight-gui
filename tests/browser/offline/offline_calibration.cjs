@@ -4,6 +4,12 @@
    pop-up blocking, failures, Show Angles, Remove Calibration and a new file dropping it. */
 const assert = require('node:assert/strict');
 const { offlinePage, flush, file, reply } = require('./fake_page.cjs');
+const { onyxStub } = require('../onyx_stub.cjs');
+// onyx stub: the |B| it returns depends only on which vectors were registered (raw or calibrated).
+const registered = {};
+const onyx = onyxStub({ offline_register: args => { registered[args.key] = args; return args.field.length; },
+  offline_magnitude: ({ key }) => ({ title: 'Magnetic |B|', unit: 'nT',
+    traces: { '|B|': JSON.stringify(registered[key].field[0]) === '[1,2,2]' ? [3, 3] : [5, 2] } }), offline_axes: [] });
 const same = (actual, expected, message) => assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected, message);
 const ORIGIN = 'http://pi.local:8080';
 const CAL = JSON.stringify({ format: 'onyx-vector-calibration/1', method: 'imu', sample_count: 600 });
@@ -20,7 +26,7 @@ async function view(status, answers) {
   const fetch = (url, options) => { if (url === '/api/calibration/status') return status(); opened.push([url, JSON.parse(options.body)]); return answers[url](); };
   const page = offlinePage(fetch, {
     location: { origin: ORIGIN }, open: (...args) => { opened.push(['open', ...args]); return windows.shift() ?? null; },
-    Blob, URL: { createObjectURL(blob) { blobs.push(blob); return 'blob:download'; }, revokeObjectURL() {} },
+    Blob, URL: { createObjectURL(blob) { blobs.push(blob); return 'blob:download'; }, revokeObjectURL() {} }, Onyx: onyx,
   });
   page.load('offline-calibration.js'); await flush();
   const choose = async (id, chosen) => { page.node(id).onchange({ target: { files: [chosen], value: 'x' } }); await flush(); };

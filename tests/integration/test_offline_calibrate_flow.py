@@ -6,6 +6,7 @@ import json
 import unittest
 
 from api_helpers import FIT_AVAILABLE, calibration_text, post
+from calibration_model import BAR_GYORA_ENU_NT, DEFAULT_REFERENCE_NT
 from offline_analysis import web_api
 from analysis_helpers import mag_scan
 
@@ -18,7 +19,7 @@ class OfflineCalibrateTest(unittest.TestCase):
             return
         self.text = calibration_text(True)
         fitted = post('/api/calibration/fit-file', {'name': 'cal.csv', 'text': self.text,
-                                                     'reference_nt': web_api.DEFAULT_REFERENCE_NT})
+                                                     'reference_nt': DEFAULT_REFERENCE_NT})
         self.assertEqual(fitted.status, 200, fitted.body)
         self.calibration = fitted.body['calibration_json']
 
@@ -41,13 +42,12 @@ class OfflineCalibrateTest(unittest.TestCase):
         self.assertEqual((stored['columns'], stored['axis'], len(stored['degrees'])),
                          (['yaw [deg]', 'pitch [deg]', 'roll [deg]'], 'time [s]', 80))
         without = post('/api/calibration/fit-file', {'name': 'cal.csv', 'text': calibration_text(False),
-                                                      'reference_nt': web_api.DEFAULT_REFERENCE_NT})
+                                                      'reference_nt': DEFAULT_REFERENCE_NT})
         self.assertNotIn('calibration_attitude', json.loads(without.body['calibration_json']))
 
     @unittest.skipUnless(FIT_AVAILABLE, 'needs numpy and the onyx calibration package')
     def test_calibrated_field_is_the_earth_field_in_enu(self):
         import numpy as np
-        from offline_analysis.magnetic_calibration.reference import BAR_GYORA_ENU_NT
         reply = self.calibrate('cal.csv', self.text, self.calibration)
         self.assertEqual(reply.status, 200, reply.body)
         body = reply.body
@@ -59,7 +59,7 @@ class OfflineCalibrateTest(unittest.TestCase):
 
     @unittest.skipUnless(FIT_AVAILABLE, 'needs numpy and the onyx calibration package')
     def test_reply_carries_the_calibration_angles(self):
-        from offline_analysis.magnetic_calibration.calibration_angles import euler_zyx_deg
+        from calibration.calibration_angles import euler_zyx_deg
         from calibration_model import model
         _, _, misalignment, ned_to_enu = model()
         angles = self.calibrate('cal.csv', self.text, self.calibration).body['calibration']
@@ -67,7 +67,7 @@ class OfflineCalibrateTest(unittest.TestCase):
         for key in ('yaw', 'pitch', 'roll'):
             self.assertAlmostEqual(abs(angles['mounting_deg'][key]), abs(expected[key]), delta=0.01, msg=key)
         self.assertEqual((angles['method'], angles['reflected']), ('imu', False))
-        self.assertAlmostEqual(angles['earth']['total_nt'], web_api.DEFAULT_REFERENCE_NT, delta=0.01)
+        self.assertAlmostEqual(angles['earth']['total_nt'], DEFAULT_REFERENCE_NT, delta=0.01)
         self.assertEqual(len(angles['attitude']['degrees']), 80)
 
     @unittest.skipUnless(FIT_AVAILABLE, 'needs numpy and the onyx calibration package')

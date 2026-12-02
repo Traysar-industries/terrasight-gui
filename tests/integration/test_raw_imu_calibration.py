@@ -11,9 +11,8 @@ import json
 import unittest
 
 from api_helpers import FIT_AVAILABLE, post
-from calibration_model import model, raw_field_nt
+from calibration_model import BAR_GYORA_ENU_NT, DEFAULT_REFERENCE_NT, model, raw_field_nt
 from imu_helpers import tumble, tumble_text
-from offline_analysis.magnetic_calibration.reference import BAR_GYORA_ENU_NT, DEFAULT_REFERENCE_NT
 
 TOLERANCE_NT = 1.0
 """Strapdown angles are exact for this motion up to round-off; 1 nT on ~45,000 nT."""

@@ -27,33 +27,35 @@ const close=(a,b,tol=1e-9,message)=>assert.ok(Math.abs(a-b)<=tol,`${message||''}
   assert.equal(P.stem('scan.v2.csv'),'scan.v2');assert.equal(P.stem('noext'),'noext');
 }
 
-/* ---- offline.js: frame.py, series.py and em_series.py. */
+/* ---- offline.js: the graphs are onyx's (scans.views.axis_frame, tested in terrasight-simulations-and-algorithms);
+   offline.js registers each series once, sends theta/phi per redraw and shows onyx's reasons. */
 {
-  const {run,load}=page();
+  const {onyxStub}=require('../onyx_stub.cjs');
+  const graph=(title,trace)=>({title,unit:'nT',traces:{[title]:trace}});
+  const onyx=onyxStub({offline_register:3,offline_magnitude:graph('|B|',[1,2,3]),
+    offline_axes:args=>[graph(`B along x ${args.theta_deg}/${args.phi_deg}`,[1,2,3])]});
+  const {run,load}=page({Onyx:onyx});
   load('offline.js');
-  const components=(theta,phi,v)=>run(`components([${JSON.stringify(v)}],frameAxes(${theta},${phi}))[0]`);
-  same(components(0,0,[1,2,3]),[1,2,3],'zero angles keep file axes');
-  components(0,90,[1,2,3]).forEach((c,k)=>close(c,[2,-1,3][k],1e-12,'phi 90 turns east to north'));
-  components(90,0,[1,2,3]).forEach((c,k)=>close(c,[-3,2,1][k],1e-12,'theta 90 puts third axis east'));
-  close(Math.hypot(...components(70,-20,[3,-4,12])),13,1e-12,'rotation keeps length');
-  const [a,b,c]=run('frameAxes(37,123)');
-  close(a[1]*b[2]-a[2]*b[1],c[0],1e-12);close(a[2]*b[0]-a[0]*b[2],c[1],1e-12);close(a[0]*b[1]-a[1]*b[0],c[2],1e-12);
-  same([...run("frameLabels(['E','N','U'],0,90)")],['E′','N′','U′']);
-  same([...run("frameLabels(['E','N','U'],0,360)")],['E','N','U'],'a full turn is not rotated');
-  // Sample 0: Re = (1, 0, -1), Im = (0, 1, 0) -> phases (0, 90, 180), |B_k| = (1, 1, 1). Sample 1: Re = (3, 0, 0), Im = (4, 0, 0).
-  run(`var em={sensor:'electromagnetic',labels:['E','N','U'],real:[[1,0,-1],[3,0,0]],imag:[[0,1,0],[4,0,0]]};var graphs=axisGraphs(em,0,0);`);
-  same(run('graphs.map(g=>g.unit)'),['nT','nT','nT','deg','deg','deg']);
-  same(run("graphs[0].traces['|B_E|']"),[1,5]);
-  assert.equal(run('graphs[5].title'),'Electromagnetic phase U');same(run("graphs[5].traces['phase U']"),[180,0]);
-  close(run("graphs[3].traces['phase E'][1]"),Math.atan2(4,3)*180/Math.PI,1e-12);
-  const magnitude=run('magnitudeGraph(em)');assert.equal(magnitude.title,'Electromagnetic |B| (peak)');close(magnitude.traces['|B|'][0],Math.sqrt(3),1e-12);
-  run('graphs=axisGraphs(em,0,90)');
-  close(run("graphs[0].traces['|B_E′|'][0]"),1,1e-12);close(run("graphs[3].traces['phase E′'][0]"),90,1e-9,'rotation projects real and imaginary parts');
-  run('graphs=axisGraphs(em,40,70)');
-  close(Math.sqrt(run('graphs.slice(0,3).reduce((s,g)=>s+Object.values(g.traces)[0][1]**2,0)')),5,1e-12,'|B| does not depend on the frame');
-  run(`var mag={sensor:'magnetic',labels:['x','y','z'],field:[[3,4,0],[NaN,1,1]]};`);
-  assert.equal(run('magnitudeGraph(mag).traces["|B|"][0]'),5);assert.ok(Number.isNaN(run('magnitudeGraph(mag).traces["|B|"][1]')),'missing values stay missing');
-  same(run('axisGraphs(mag,0,0).map(g=>g.title)'),['Magnetic B along x','Magnetic B along y','Magnetic B along z']);
+  run(`var mag={sensor:'magnetic',label:'Magnetic',labels:['x','y','z'],field:[[3,4,0],[NaN,1,1]]};`);
+  same(run('magnitudeGraph(mag)'),graph('|B|',[1,2,3]),'the |B| graph is onyx\'s');
+  same(run('axisGraphs(mag,40,70)').map(g=>g.title),['B along x 40/70'],'theta and phi go to onyx');
+  run('axisGraphs(mag,0,0)');
+  same(onyx.named('offline_register'),[{key:'magnetic',sensor:'magnetic',labels:['x','y','z'],field:[[3,4,0],[null,1,1]]}],
+    'a series is registered once (NaN sent as null)');
+  same(onyx.named('offline_axes').at(-1),{key:'magnetic',theta_deg:0,phi_deg:0});
+  run(`mag={...mag,label:'Magnetic (calibrated)'};magnitudeGraph(mag);`);
+  assert.equal(onyx.named('offline_register').length,2,'a replaced (calibrated) series is registered again');
+  run(`var em={sensor:'electromagnetic',label:'Electromagnetic',labels:['S1','S2','S3'],scalar:[{title:'t',unit:'nT RMS',values:[1]}]};magnitudeGraph(em);`);
+  same(onyx.named('offline_register').at(-1).scalar,[{title:'t',unit:'nT RMS',values:[1]}],'MC95A scalar traces are sent as they are');
+  onyx.set('loading');
+  assert.equal(run('magnitudeGraph(mag).title'),'Waiting for onyx…');
+  same(run('axisGraphs(mag,0,0).map(g=>g.title)'),['Waiting for onyx…']);
+  onyx.set('failed');
+  assert.equal(run('magnitudeGraph(mag).title'),'onyx failed to load: no graphs');
+  const broken=onyxStub({offline_register:new Error('bad vectors')});
+  const failing=page({Onyx:broken});failing.load('offline.js');
+  assert.equal(failing.run(`magnitudeGraph({sensor:'magnetic',label:'Magnetic',labels:['x','y','z'],field:[[1]]}).title`),'No graph');
+  assert.equal(failing.node('error').textContent,'Cannot draw Magnetic: bad vectors');
 }
 
 /* ---- calibration.js: channel picks, groups, window and requests. */
@@ -154,5 +156,5 @@ const close=(a,b,tol=1e-9,message)=>assert.ok(Math.abs(a-b)<=tol,`${message||''}
   loadReply={...loadReply,attitude:null};await run("openScan({name:'b.csv',text:async()=>'b'})");
   assert.match(node('attitude-note').textContent,/no yaw, pitch and roll columns/);
   run('toggleAttitude()');assert.equal(node('attitude-panel').hidden,true);
-  console.log('PASS: plot math, axis frame and phasor graphs, channel picks, crop window and requests');
+  console.log('PASS: plot math, onyx graph hand-off, channel picks, crop window and requests');
 })().catch(error=>{console.error(error);process.exit(1);});

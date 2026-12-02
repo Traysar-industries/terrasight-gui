@@ -1,17 +1,25 @@
 /* Tests web/live/ap230.js: status badges and readings, the Start/Stop commands, freezing the
    plots, the charts (axis labels, the time window and gaps), the live calibration panel's
-   east/north/up readout, and the stand-alone polling fallback. Fake DOM, fetch and canvas. */
+   east/north/up readout, the raw gauss view before onyx loads, and the stand-alone polling
+   fallback. Fake DOM, fetch and canvas; onyx is a stub with canned replies (onyx_stub.cjs). */
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { runWebScript } = require('../web_files.cjs');
 const { fakeCanvas } = require('../fake_canvas.cjs');
+const { onyxStub } = require('../onyx_stub.cjs');
 
-const CALIBRATION = JSON.stringify({ format: 'onyx-vector-calibration/1', method: 'imu', offset_t: [0, 0, 0],
-  correction: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], reference_magnitude_t: 4.52e-5, sample_count: 600 });
+const CALIBRATION = '{"format": "onyx-vector-calibration/1"}';
 const flush = () => new Promise(resolve => setImmediate(resolve));
+// onyx's µT answers for the gauss x values the Pi sends (canned: [x, y, z, |B|]).
+const MICROTESLA = { 0.01: [1, 1, 1, 2], 0.1: [10, 20, 30, 37.42], 0.11: [11, 20, 30, 38] };
+const onyxReplies = () => ({
+  ap230_microtesla: ({ rows }) => rows.map(([t, x]) => [t, ...MICROTESLA[x]]),
+  calibration_summary: { method: 'imu', sample_count: 600, reference_nt: 45200 },
+  calibrate_live: ({ fields }) => fields.map(() => ({ enu: [20000, 10000, -30000], total: 37417 })),
+});
 
 /** A page with ap230.js loaded; `telemetry` subscribes it to a fake BenchTelemetry, otherwise it polls `fetch`. */
-function page({ fetch, telemetry = true }) {
+function page({ fetch, telemetry = true, onyx = onyxStub(onyxReplies()) }) {
   const nodes = new Map(), feed = {}, timers = [];
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, { ...fakeCanvas(600, 300), id, value: id === 'window' ? '60' : '', checked: false,
@@ -22,18 +30,18 @@ function page({ fetch, telemetry = true }) {
   const context = vm.createContext({ console, Math, Number, String, JSON, Date, Promise, Array, Error,
     document: { getElementById: node, body: {} }, ResizeObserver: class { observe() {} }, AbortSignal: { timeout() {} },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout: fn => timers.push(fn), fetch });
-  context.window = context;
+  context.window = context; context.Onyx = onyx;
   if (telemetry) context.BenchTelemetry = { subscribe(listener) { feed.send = ap => listener(ap && { ap }); } };
-  for (const name of ['live-calibration.js', 'live-calibration-sensors.js', 'live-calibration-panel.js', 'ap230.js']) runWebScript(name, context);
-  return { node, feed, timers, run: code => vm.runInContext(code, context) };
+  for (const name of ['live-calibration-panel.js', 'ap230.js']) runWebScript(name, context);
+  return { node, feed, timers, onyx, run: code => vm.runInContext(code, context) };
 }
 const reading = (extra = {}) => ({ status: 'live', running: true, count: 1234, rate_hz: 9.96, nonmeasurement_lines: 2, age_s: 1.5,
-  error: null, latest: [100, 10, 20, 30, 37.42], samples: [[10, 1, 1, 1, 2], [98, 10, 20, 30, 37], [98.1, 10, 20, 30, 37], [100, 10, 20, 30, 37.42]], ...extra });
+  error: null, latest: [100, 0.1, 0.2, 0.3], samples: [[10, 0.01, 0.01, 0.01], [98, 0.1, 0.2, 0.3], [98.1, 0.1, 0.2, 0.3], [100, 0.1, 0.2, 0.3]], ...extra });
 
 (async () => {
   const requests = [];
   let reply = { ok: true, json: async () => reading({ running: false, status: 'stopped' }) };
-  const { node, feed, run } = page({ fetch: async (url, options) => { requests.push([url, options.method]); return reply; } });
+  const { node, feed, run, onyx } = page({ fetch: async (url, options) => { requests.push([url, options.method]); return reply; } });
   const text = id => node(id).textContent;
   assert.equal(text('status'), 'Pi Unreachable', 'nothing received yet');
   assert.equal(node('calibrated').hidden, true, 'no calibration saved in this browser');
@@ -55,7 +63,7 @@ const reading = (extra = {}) => ({ status: 'live', running: true, count: 1234, r
   // Freezing keeps the plot while the readings keep updating; unfreezing redraws.
   node('freeze').checked = true; node('freeze').onchange();
   assert.equal(node('frozen').hidden, false);
-  axes.reset(); feed.send(reading({ latest: [101, 11, 20, 30, 38] }));
+  axes.reset(); feed.send(reading({ latest: [101, 0.11, 0.2, 0.3] }));
   assert.equal(axes.count('stroke'), 0, 'frozen plots are not redrawn');
   assert.equal(text('x'), '11.00', 'numbers still update while frozen');
   node('freeze').checked = false; node('freeze').onchange();
@@ -86,11 +94,14 @@ const reading = (extra = {}) => ({ status: 'live', running: true, count: 1234, r
   reply = { ok: false, json: async () => ({}) }; await node('stop').onclick();
   assert.equal(text('error'), 'Command failed', 'a refusal without a message');
 
-  // Live calibration: identity C, no offset; µT x/y/z = forward/right/down, so E = y, N = x, U = -z (nT).
+  // Live calibration: onyx checks the file, then calibrates the raw gauss readings (no attitude).
   await run('calibration').open({ name: 'cal.json', text: async () => CALIBRATION });
+  assert.deepEqual(onyx.named('calibration_summary').at(-1), { text: CALIBRATION });
   assert.equal(node('calibrated').hidden, false);
   node('calibrated-axes-plot').context.reset(); feed.send(reading());
   assert.deepEqual(['cal-east', 'cal-north', 'cal-up', 'cal-total'].map(text), ['20,000', '10,000', '-30,000', '37,417']);
+  const sent = onyx.named('calibrate_live').at(-1);
+  assert.deepEqual([sent.unit, sent.attitudes, sent.fields.at(-1)], ['gauss', null, [0.1, 0.2, 0.3]]);
   const calibrated = node('calibrated-axes-plot').context;
   ['-65000', '65000', 'nT'].forEach(label => assert.ok(calibrated.texts().includes(label), label));
   assert.equal(calibrated.count('lineTo'), 5 + 3, 'the calibrated rows are plotted like the raw ones');
@@ -98,6 +109,26 @@ const reading = (extra = {}) => ({ status: 'live', running: true, count: 1234, r
   run('calibration').set(null);
   assert.equal(node('calibrated').hidden, true, 'removing the calibration hides the calibrated plots');
   console.log('PASS: AP230 status, readings, commands, freeze, charts and live calibration');
+
+  // Before onyx is ready the raw gauss readings are shown, without |B|; onyx's answer redraws.
+  const raw = page({ fetch: async () => reply, onyx: onyxStub(onyxReplies(), { ready: false }) });
+  raw.feed.send(reading());
+  assert.deepEqual(['x', 'y', 'z', 'total'].map(id => raw.node(id).textContent), ['0.1000', '0.2000', '0.3000', '—']);
+  assert.equal(raw.node('x-unit').textContent, 'G');
+  assert.ok(raw.node('axes-plot').context.texts().includes('G'));
+  assert.ok(raw.node('total-plot').context.texts().includes('|B| needs onyx'));
+  raw.onyx.set('ready');
+  assert.deepEqual([raw.node('x').textContent, raw.node('x-unit').textContent], ['10.00', 'µT']);
+  console.log('PASS: AP230 raw gauss until onyx is ready');
+
+  // A saved calibration onyx has not read keeps the calibrated plots hidden, also when onyx fails.
+  const failing = page({ fetch: async () => reply, onyx: onyxStub(onyxReplies(), { ready: false }) });
+  failing.run("calibration.set({name:'saved.json',text:'{}',summary:null},false)");
+  assert.equal(failing.node('calibrated').hidden, true, 'nothing calibrated to show yet');
+  failing.onyx.set('failed');
+  assert.equal(failing.node('calibrated').hidden, true);
+  assert.equal(failing.node('live-calibration').children['[role=status]'].textContent, 'Cannot apply');
+  console.log('PASS: AP230 calibrated plots wait for onyx');
 
   // Without the shared feed the page polls /api/ap230 itself.
   let answer = { ok: true, json: async () => reading() };

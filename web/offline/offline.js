@@ -2,8 +2,9 @@
 /* Offline Data view (ported from Simulation-Examples sensor_viewer). The main
    page shows |B| over the sample index for each loaded sensor; clicking a
    graph replaces it with that sensor's per-axis page (marker at the clicked
-   sample), whose theta/phi sliders rotate the measuring axes. The server only
-   extracts the vectors in nT (/api/offline/load); the frame math is here.
+   sample), whose theta/phi sliders rotate the measuring axes. The server
+   extracts the vectors in nT (/api/offline/load) and onyx builds every graph
+   (scans.views.axis_frame, through window.Onyx): this file only draws them.
    Apply Calibration lives in offline-calibration.js; it listens for the
    'offline-loaded' event and swaps series.magnetic for its calibrated copy. */
 const $=id=>document.getElementById(id);
@@ -15,39 +16,32 @@ const LEFT=80,RIGHT=14,TOP=32,BOTTOM=22,ROWS=3;
 const series={};
 let mainEntries=[],axisEntries=[],axisSensor=null,refreshPending=false;
 
-/* ---- Axis frame (sensor_viewer/frame.py): theta is the polar angle of the third axis
-   from the file's third axis, phi its azimuth from the first axis toward the second. */
-function frameAxes(thetaDeg,phiDeg){
-  const t=thetaDeg*Math.PI/180,p=phiDeg*Math.PI/180;
-  return [[Math.cos(t)*Math.cos(p),Math.cos(t)*Math.sin(p),-Math.sin(t)],
-          [-Math.sin(p),Math.cos(p),0],
-          [Math.sin(t)*Math.cos(p),Math.sin(t)*Math.sin(p),Math.cos(t)]];
-}
-const isRotated=(thetaDeg,phiDeg)=>thetaDeg%360!==0||phiDeg%360!==0;
-const frameLabels=(names,thetaDeg,phiDeg)=>names.map(n=>n+(isRotated(thetaDeg,phiDeg)?'′':''));
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-const components=(vectors,axes)=>vectors.map(v=>[dot(v,axes[0]),dot(v,axes[1]),dot(v,axes[2])]);
-const column=(vectors,k)=>vectors.map(v=>v[k]);
-const amplitudes=(real,imag)=>real.map((r,i)=>[Math.hypot(r[0],imag[i][0]),Math.hypot(r[1],imag[i][1]),Math.hypot(r[2],imag[i][2])]);
-const phasesDeg=(real,imag)=>real.map((r,i)=>[0,1,2].map(k=>Math.atan2(imag[i][k],r[k])*180/Math.PI));
-
-/* ---- Graphs (sensor_viewer/series.py and em_series.py). */
-function magnitudeGraph(s){
-  if(s.scalar)return {title:'MC95A independent AC field levels',unit:'nT RMS',traces:Object.fromEntries(s.scalar.filter(g=>g.unit==='nT RMS').map(g=>[g.title,g.values]))};
-  if(s.sensor==='magnetic')return {title:'Magnetic |B|',unit:'nT',traces:{'|B|':s.field.map(v=>Math.hypot(...v))}};
-  return {title:'Electromagnetic |B| (peak)',unit:'nT',traces:{'|B|':amplitudes(s.real,s.imag).map(a=>Math.hypot(...a))}};
-}
-function axisGraphs(s,thetaDeg,phiDeg){
-  if(s.scalar)return s.scalar.map(g=>({title:g.title,unit:g.unit,gaps:true,traces:{[g.title]:g.values}}));
-  const axes=frameAxes(thetaDeg,phiDeg),names=frameLabels(s.labels,thetaDeg,phiDeg);
-  if(s.sensor==='magnetic'){
-    const parts=components(s.field,axes);
-    return names.map((n,k)=>({title:`Magnetic B along ${n}`,unit:'nT',traces:{[`B_${n}`]:column(parts,k)}}));
+/* ---- Graphs: onyx (scans.views.axis_frame) builds |B| and the per-axis graphs, with
+   theta the polar angle of the third axis from the file's third axis and phi its
+   azimuth from the first axis toward the second. Each loaded (or calibrated) series is
+   registered with onyx once; a slider move only sends theta and phi. */
+const registered=new Map();
+const placeholder=title=>({title,unit:'',traces:{'':[]}});
+function onyxKey(s){
+  if(registered.get(s.sensor)!==s){
+    const vectors=s.scalar?{scalar:s.scalar}:s.field?{field:s.field}:{real:s.real,imag:s.imag};
+    window.Onyx.call('offline_register',{key:s.sensor,sensor:s.sensor,labels:s.labels,...vectors});
+    registered.set(s.sensor,s);
   }
-  const real=components(s.real,axes),imag=components(s.imag,axes),amplitude=amplitudes(real,imag),phase=phasesDeg(real,imag);
-  return [...names.map((n,k)=>({title:`Electromagnetic |B_${n}| (peak)`,unit:'nT',traces:{[`|B_${n}|`]:column(amplitude,k)}})),
-          ...names.map((n,k)=>({title:`Electromagnetic phase ${n}`,unit:'deg',traces:{[`phase ${n}`]:column(phase,k)}}))];
+  return s.sensor;
 }
+/** onyx's graph(s) for ``name``, or a placeholder saying why there are none. */
+function onyxGraphs(name,s,args={}){
+  if(!window.Onyx?.ready)return placeholder(window.Onyx?.state==='failed'?'onyx failed to load: no graphs':'Waiting for onyx…');
+  try{return window.Onyx.call(name,{key:onyxKey(s),...args});}
+  catch(error){$('error').textContent=`Cannot draw ${s.label}: ${error.message}`;return placeholder('No graph');}
+}
+const magnitudeGraph=s=>onyxGraphs('offline_magnitude',s);
+function axisGraphs(s,thetaDeg,phiDeg){
+  const graphs=onyxGraphs('offline_axes',s,{theta_deg:thetaDeg,phi_deg:phiDeg});
+  return Array.isArray(graphs)?graphs:[graphs];
+}
+window.Onyx?.subscribe(()=>{if(SENSORS.some(sensor=>series[sensor]))(axisSensor?showAxes(axisSensor):showMain());});
 
 /* ---- Graph canvas (sensor_viewer/graph_canvas.py). */
 function graphEntry(parent,graph,{onClick=null,hint='',marker=null}={}){

@@ -1,4 +1,8 @@
-"""VN-100 VNYMR acquisition. No sensor configuration commands are transmitted."""
+"""VN-100 VNYMR acquisition. No sensor configuration commands are transmitted.
+
+Recordings are written by onyx: ``scans.files.scan_recorder.ScanRecorder`` with the
+``instruments.vn100`` columns and rows.
+"""
 
 from collections import deque
 import fcntl
@@ -10,7 +14,8 @@ import threading
 import time
 import uuid
 
-from sensors.recording import CSVRecording
+from instruments.vn100 import RECORDING_HEADER, RECORDING_PREFIX, recording_row
+from scans.files.scan_recorder import ScanRecorder
 
 
 GROUPS = ("attitude", "magnetic", "acceleration", "angular_rate")
@@ -60,7 +65,7 @@ class Measurements:
     """Thread-safe bounded history and current connection state."""
 
     def __init__(self, capacity=2400, stale_after=1.0, recording_directory=None):
-        self.recording = CSVRecording(recording_directory)
+        self.recording = ScanRecorder(recording_directory, RECORDING_PREFIX, RECORDING_HEADER)
         self.samples = deque(maxlen=capacity)
         self.capacity = capacity
         self.stale_after = stale_after
@@ -89,7 +94,8 @@ class Measurements:
             self.last_received = time.monotonic()
             sample = dict(values, sequence=self.sequence, received_ms=time.time() * 1000)
             self.samples.append(sample)
-            self.recording.write(sample)
+            if self.recording.active:
+                self.recording.write(recording_row(sample))
 
     def start_recording(self):
         with self.lock:
@@ -102,7 +108,7 @@ class Measurements:
 
     def stop_recording(self):
         with self.lock:
-            was_active = self.recording.file is not None
+            was_active = self.recording.active
             self.recording.stop()
             if was_active:
                 print("CSV recording stopped: %s (%d rows)" % (self.recording.path, self.recording.rows), flush=True)

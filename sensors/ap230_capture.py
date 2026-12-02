@@ -1,7 +1,7 @@
 """Finite AP230 capture at 9600 baud using the supplied USB interface box.
 
 Writes ``raw.bin`` (every received byte), ``samples.csv`` (Pi receipt time and
-X/Y/Z/|B| in microtesla) and ``summary.json`` into a new UTC-stamped folder.
+X/Y/Z in gauss) and ``summary.json`` into a new UTC-stamped folder.
 Run by path on the Pi: ``python3 sensors/ap230_capture.py --port /dev/... [--seconds 30]``.
 The session itself is ``ap230_capture_session.AP230Capture``.
 """

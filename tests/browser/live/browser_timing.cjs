@@ -69,9 +69,9 @@ module.exports = (async () => {
       schedule(deliver, 0);
     }
   };
-  // Same script order as index.html: the live-calibration modules come before app.js.
+  // Same script order as index.html: the live-calibration panel comes before app.js (no onyx: raw values).
   vm.createContext(sandbox);
-  for (const script of ['live-calibration.js', 'live-calibration-sensors.js', 'live-calibration-panel.js', 'app.js'])
+  for (const script of ['live-calibration-panel.js', 'app.js'])
     runWebScript(script, sandbox);
   for (let i = 0; i < 10; i++) await Promise.resolve();
   while (tasks.some(task => !task.cancelled && task.at <= 1000)) {

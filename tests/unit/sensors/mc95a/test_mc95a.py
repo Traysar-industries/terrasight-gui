@@ -1,24 +1,11 @@
+"""Tests of sensors/mc95a.py: the reader's bounded history and status (block statistics are onyx's)."""
 import math
 import time
 import unittest
-from sensors.mc95a import MC95AReader, summarize
+from sensors.mc95a import MC95AReader
 
 
 class MC95ATests(unittest.TestCase):
-    def test_ac_rms_removes_offset_but_retains_sine_amplitude(self):
-        values = [.003 + .002*math.sin(2*math.pi*50*i/10240) for i in range(1024)]
-        stats = summarize(values)
-        self.assertAlmostEqual(stats['mean_V'], .003)
-        self.assertAlmostEqual(stats['ac_rms_V'], .002/math.sqrt(2))
-        self.assertAlmostEqual(stats['rms_V'], math.sqrt(.003**2+.002**2/2))
-        self.assertFalse(stats['clipping'])
-
-    def test_invalid_data_and_clipping(self):
-        for values in ([], [float('nan')], [float('inf')]):
-            with self.assertRaises(ValueError):
-                summarize(values)
-        self.assertTrue(summarize([0, 4.995])['clipping'])
-
     def test_bounded_history_and_stale_state(self):
         reader = MC95AReader()
         self.assertEqual(reader.snapshot()['status'], 'waiting')

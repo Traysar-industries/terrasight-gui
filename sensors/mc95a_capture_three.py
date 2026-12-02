@@ -1,42 +1,56 @@
-"""Five-second raw capture from HAT 0 CH0/CH1 and HAT 1 CH0."""
-import csv
+"""Five-second raw capture from HAT 0 CH0/CH1 and HAT 1 CH0.
+
+This module only acquires: the raw table and per-channel analysis are onyx's
+(``instruments.mc95a_capture``), the CSV is written by onyx's ``CsvScanWriter``
+and ``metadata.json`` by ``scans.files.capture_summary.CaptureSummary``.
+"""
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
 import threading
 import time
-import numpy as np
 
 if __name__ == '__main__':  # run by path: make the repository root importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sensors.mc95a import MC95AReader
-from sensors.mc95a_spectrum import spectrum
+from instruments.mc95a_capture import channel_analysis, raw_table  # noqa: E402
+from scans.files.capture_summary import CaptureSummary  # noqa: E402
+from scans.files.scan_writers import CsvScanWriter  # noqa: E402
+from sensors.mc95a import MC95AReader  # noqa: E402
+
+LABELS = ('S1_H0_CH0', 'S2_H0_CH1', 'S3_H1_CH0')
+IDENTITY_NOTE = ('S1/S2/S3 identify current physical ports only. Earlier A/B/C identity mapping and the identity '
+                 'of the sensor set aside are unconfirmed. Selected sensors are not presumed validated.')
+ANALYSIS_NOTE = ('Discard first second for analysis; raw file retains all samples. No field calibration applied. '
+                 'Successful completion requires complete blocks without reported overruns.')
 
 
 class CaptureReader(MC95AReader):
+    """The three-input reader that also keeps the first five seconds of raw samples."""
+
     def __init__(self):
+        """Read HAT 0 CH0/CH1 and HAT 1 CH0; nothing is kept yet."""
         super().__init__(third=True)
         self.raw = [[], [], []]
         self.done = threading.Event()
         self.target = None
-    def publish(self, values, rate):
+
+    def publish(self, channel_values, rate):
+        """Keep samples until five seconds per channel are held, then stop the reader."""
         if self.target is None:
             self.target = round(5*rate)
         remaining = self.target-len(self.raw[0])
         for ch in range(3):
-            self.raw[ch].extend(values[ch][:remaining])
-        super().publish(values, rate)
+            self.raw[ch].extend(channel_values[ch][:remaining])
+        super().publish(channel_values, rate)
         if len(self.raw[0]) >= self.target:
             self.done.set()
             self.quit.set()
 
 
-def main():
-    started = datetime.now(timezone.utc)
-    reader = CaptureReader()
-    print('Recording S1=HAT0 CH0, S2=HAT0 CH1, S3=HAT1 CH0; IEPE OFF', flush=True)
+def acquire(reader):
+    """Run ``reader`` until its five seconds are held; RuntimeError on an error or a 15 s timeout."""
     reader.start()
     try:
         deadline = time.monotonic()+15
@@ -50,28 +64,32 @@ def main():
     state = reader.snapshot()
     if state['error']:
         raise RuntimeError(state['error'])
+    return state
+
+
+def metadata(reader, state, started, csv_path):
+    """The capture's description and onyx's analysis of every channel."""
+    rate = state['sample_rate_Hz']
+    channels = [{'sensor': 'S'+str(ch+1), 'board_address': address, 'channel': port,
+                 **channel_analysis(reader.raw[ch], rate)} for ch, (address, port) in enumerate(reader.inputs)]
+    return {'start_utc': started.isoformat(), 'csv': str(csv_path), 'samples_per_channel': reader.target,
+            'sample_rate_Hz_per_channel': rate, 'iepe': 0, 'timing': state['timing'],
+            'identity_note': IDENTITY_NOTE, 'analysis_note': ANALYSIS_NOTE, 'channels': channels}
+
+
+def main():
+    """Capture five seconds into ~/bench-data/mc95a/three_sensor_<UTC time>/ (raw.csv, metadata.json)."""
+    started = datetime.now(timezone.utc)
+    reader = CaptureReader()
+    print('Recording S1=HAT0 CH0, S2=HAT0 CH1, S3=HAT1 CH0; IEPE OFF', flush=True)
+    state = acquire(reader)
     root = Path.home()/'bench-data'/'mc95a'/('three_sensor_'+started.strftime('%Y%m%dT%H%M%S_%fZ'))
     root.mkdir(parents=True)
-    csv_path=root/'raw.csv'
-    with csv_path.open('x', newline='') as stream:
-        writer=csv.writer(stream)
-        writer.writerow(['sample_index','time_from_own_scan_start_s','S1_H0_CH0_V','S2_H0_CH1_V','S3_H1_CH0_V'])
-        writer.writerows((i,i/state['sample_rate_Hz'],*(reader.raw[ch][i] for ch in range(3))) for i in range(reader.target))
-    metadata={'start_utc':started.isoformat(),'csv':str(csv_path),'samples_per_channel':reader.target,
-              'sample_rate_Hz_per_channel':state['sample_rate_Hz'],'iepe':0,'timing':state['timing'],
-              'identity_note':'S1/S2/S3 identify current physical ports only. Earlier A/B/C identity mapping and the identity of the sensor set aside are unconfirmed. Selected sensors are not presumed validated.',
-              'analysis_note':'Discard first second for analysis; raw file retains all samples. No field calibration applied. Successful completion requires complete blocks without reported overruns.',
-              'channels':[]}
-    for ch, (address, port) in enumerate(reader.inputs):
-        v=np.asarray(reader.raw[ch])[round(state['sample_rate_Hz']):]
-        s=spectrum(v,state['sample_rate_Hz']);f=np.asarray(s['frequency_Hz']);a=np.asarray(s['asd_V_sqrtHz'])
-        metadata['channels'].append({'sensor':'S'+str(ch+1),'board_address':address,'channel':port,
-            'ac_rms_uV':float(np.std(v)*1e6),'band_50_1000_rms_uV':s['band_rms_V']*1e6,
-            'peak_Hz':s['peak_Hz'],'clipping':bool(np.any(np.abs(v)>=4.99)),
-            'tone_rms_uV':{str(hz):float(np.sqrt(np.sum(a[abs(f-hz)<=2.5]**2)*s['bin_Hz'])*1e6) for hz in (50,150)}})
-    (root/'metadata.json').write_text(json.dumps(metadata,indent=2)+'\n')
-    print(json.dumps(metadata,indent=2),flush=True)
+    csv_path = CsvScanWriter().write(raw_table(reader.raw, state['sample_rate_Hz'], LABELS), root/'raw.csv')
+    document = metadata(reader, state, started, csv_path)
+    CaptureSummary.write(root/'metadata.json', document)
+    print(json.dumps(document, indent=2), flush=True)
 
 
-if __name__=='__main__':
+if __name__ == '__main__':
     main()

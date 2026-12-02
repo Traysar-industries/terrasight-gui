@@ -1,6 +1,8 @@
 """One local-network application: VN-100 acquisition and browser display.
 
-Serves the VN-100 page and scripts, a server-sent event stream of measurement
+Serves the VN-100 page (``/``) and any other file of ``web/`` by its plain name
+(``/app.js``, and the onyx runtime ``/pyodide.js``, ``/onyx-wheel.json`` ... that
+live calibration loads), a server-sent event stream of measurement
 batches (``/api/events``), a diagnostic snapshot (``/api/samples``) and same-origin
 CSV recording controls. The unified bench dashboard builds on this handler.
 """
@@ -21,10 +23,7 @@ if __name__ == '__main__':  # run by path: make the repository root importable
 from dashboard.web_assets import ASSETS
 from sensors.vn100 import Measurements, VN100Reader
 
-SCRIPTS = ("app.js", "pose.js", "capsule.js", "telemetry.js", "live-calibration.js",
-           "live-calibration-sensors.js", "live-calibration-panel.js")
-FILES = {"/": ("index.html", "text/html"), "/vn100-reference.png": ("vn100-reference.png", "image/png"),
-         "/style.css": ("style.css", "text/css"), **{"/" + name: (name, "text/javascript") for name in SCRIPTS}}
+PAGE = "index.html"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -53,15 +52,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_content(json.dumps(result, allow_nan=False).encode(), "application/json", code)
 
     def do_GET(self):
-        """Serve the event stream, the diagnostic snapshot or one of the page files."""
+        """Serve the event stream, the diagnostic snapshot, the page or another web file."""
         url = urlsplit(self.path)
         if url.path == "/api/events":
             self.stream_events()
         elif url.path == "/api/samples":
             self.send_samples(url.query)
-        elif url.path in FILES:
-            name, content_type = FILES[url.path]
-            self.send_content(ASSETS.read(name), content_type)
+        elif url.path == "/":
+            self.send_asset(PAGE)
+        elif ASSETS.find(url.path[1:]) is not None:
+            self.send_asset(url.path[1:])
         else:
             self.send_error(404)
 
@@ -77,12 +77,17 @@ class Handler(BaseHTTPRequestHandler):
         content = json.dumps(self.measurements.snapshot(after), allow_nan=False).encode()
         self.send_content(content, "application/json")
 
-    def send_content(self, content, content_type, code=200):
-        """Send ``content`` uncached with status ``code``; text types are marked UTF-8."""
+    def send_asset(self, name):
+        """Send the web file ``name`` with its Content-Type and caching from ``ASSETS``."""
+        self.send_content(ASSETS.read(name), ASSETS.mime_type(name), cache=ASSETS.cache_control(name))
+
+    def send_content(self, content, content_type, code=200, cache="no-store"):
+        """Send ``content`` with status ``code`` and ``cache`` (default uncached); text and JSON are UTF-8."""
         self.send_response(code)
-        self.send_header("Content-Type", content_type + ("; charset=utf-8" if content_type != "image/png" else ""))
+        utf8 = content_type.startswith("text/") or content_type == "application/json"
+        self.send_header("Content-Type", content_type + ("; charset=utf-8" if utf8 else ""))
         self.send_header("Content-Length", str(len(content)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         try:

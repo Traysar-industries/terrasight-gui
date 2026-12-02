@@ -34,11 +34,11 @@ class Preview(BaseHTTPRequestHandler):
         """The serving PreviewServer (Pi address, API cache and its locks)."""
         return cast(PreviewServer, self.server)
 
-    def send_content(self,content,mime,status=200):
-        """Send ``content`` uncached with ``status``."""
+    def send_content(self,content,mime,status=200,cache='no-store'):
+        """Send ``content`` with ``status`` (uncached unless ``cache`` says otherwise)."""
         self.send_response(status);self.send_header('Content-Type',mime)
         self.send_header('Content-Length',str(len(content)))
-        self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(content)
+        self.send_header('Cache-Control',cache);self.end_headers();self.wfile.write(content)
 
     def do_GET(self):
         """Answer a GET; a browser that hangs up mid-reply is ignored."""
@@ -94,7 +94,7 @@ class Preview(BaseHTTPRequestHandler):
         if target.name=='bench.html':
             content=render_connection_panel(content,getattr(self.server,'display_pi_url',self.preview.pi_url))
             content=content.replace(b'<body class="bench-shell">',b'<body class="bench-shell" data-preview="true">').replace(b'Live Instrument Workspace',PREVIEW_LABEL).replace(b'</nav>',b'</nav><p class="preview-banner">'+PREVIEW_LABEL+b'</p>')
-        self.send_content(content,ASSETS.mime_type(name)+'; charset=utf-8')
+        self.send_content(content,ASSETS.content_type(name),cache=ASSETS.cache_control(name))
 
     def do_POST(self):
         """Run same-origin file analysis; every acquisition control is refused (read-only)."""

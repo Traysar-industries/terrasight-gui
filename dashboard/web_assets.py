@@ -4,11 +4,20 @@ The pages ask for flat URLs (``/pose.js``, ``/style.css``) while the files live
 in subfolders (``web/live/pose.js``, ``web/assets/style.css``). Every server
 looks files up here, so moving a file between subfolders changes no URL.
 Only plain file names are accepted, so a request cannot leave ``web/``.
+``web/vendor`` (git-ignored, filled by ``python -m browser_setup``) holds the
+Pyodide runtime, the onyx wheel and the call router ``onyx_api.py``. The
+large, versioned files may be cached by the browser; JSON manifests, the
+router (it changes without a new version) and everything else are sent
+uncached.
 """
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / 'web'
-MIME_TYPES = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png'}
+VENDOR = WEB / 'vendor'
+MIME_TYPES = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
+              '.png': 'image/png', '.wasm': 'application/wasm', '.json': 'application/json',
+              '.zip': 'application/zip', '.py': 'text/x-python'}
+VENDOR_CACHE = 'public, max-age=86400'
 
 
 class WebAssets:
@@ -42,6 +51,18 @@ class WebAssets:
     def mime_type(name: str) -> str:
         """The Content-Type of ``name`` from its extension (octet-stream when unknown)."""
         return MIME_TYPES.get(Path(name).suffix, 'application/octet-stream')
+
+    @classmethod
+    def content_type(cls, name: str) -> str:
+        """The Content-Type header of ``name``: text types carry ``charset=utf-8``."""
+        mime = cls.mime_type(name)
+        return mime + '; charset=utf-8' if mime.startswith('text/') else mime
+
+    def cache_control(self, name: str) -> str:
+        """Cacheable for vendor files other than JSON manifests and the Python router, else ``no-store``."""
+        found = self.find(name)
+        vendored = found is not None and self.root / 'vendor' in found.parents and found.suffix not in ('.json', '.py')
+        return VENDOR_CACHE if vendored else 'no-store'
 
 
 ASSETS = WebAssets()

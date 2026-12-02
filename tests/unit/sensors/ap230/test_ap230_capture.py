@@ -12,7 +12,7 @@ class ReExportTests(unittest.TestCase):
     """Older imports of parse_row from ap230_capture keep working."""
 
     def test_parse_row_is_re_exported(self):
-        self.assertEqual(ap230_capture.parse_row(b'+0.0100 +0.0000 +0.0000'), [1.0, 0.0, 0.0, 1.0])
+        self.assertEqual(ap230_capture.parse_row(b'+0.0100 +0.0000 +0.0000'), [0.01, 0.0, 0.0])
 
 
 class CommandLineTests(unittest.TestCase):

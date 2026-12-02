@@ -93,10 +93,10 @@ class BenchHandler(VNHandler):
 
     def _send_page(self,name):
         """Send the web file ``name``; the Overview gets this host's connection panel."""
-        content=ASSETS.read(name);mime=ASSETS.mime_type(name)
+        content=ASSETS.read(name)
         if name=='bench.html':content=render_connection_panel(content,'http://'+self.headers.get('Host','localhost:8000'))
-        self.send_response(200);self.send_header('Content-Type',mime+('; charset=utf-8' if mime.startswith('text/') else ''))
-        self.send_header('Content-Length',str(len(content)));self.send_header('Cache-Control','no-store')
+        self.send_response(200);self.send_header('Content-Type',ASSETS.content_type(name))
+        self.send_header('Content-Length',str(len(content)));self.send_header('Cache-Control',ASSETS.cache_control(name))
         self.end_headers();self.wfile.write(content)
 
     def do_POST(self):

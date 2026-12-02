@@ -162,8 +162,10 @@ new ResizeObserver(()=>drawAttitude()).observe($('attitude-plot'));
   try{
     const response=await fetch('/api/calibration/status',{cache:'no-store'}),data=await response.json();
     state.fitAvailable=!!data.available;state.fitReason=data.reason||'';
-    state.defaultReference={value:data.default_reference_nt,shown:String(Math.round(data.default_reference_nt*10)/10)};
-    $('reference').value=state.defaultReference.shown;
+    if(data.default_reference_nt!=null){  // null without onyx: leave the field blank, not "0"
+      state.defaultReference={value:data.default_reference_nt,shown:String(Math.round(data.default_reference_nt*10)/10)};
+      $('reference').value=state.defaultReference.shown;
+    }
     $('fit-badge').textContent=data.available?'Fit Available':'Fit Unavailable';$('fit-badge').className='badge '+(data.available?'live':'waiting');
   }catch(error){
     state.fitReason='The dashboard server did not report calibration support.';

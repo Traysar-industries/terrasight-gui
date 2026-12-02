@@ -11,7 +11,6 @@ is the sensor mounting (X/Y/Z = east/north/up when level, facing north); ``A``
 the distortion and ``b`` the offset. A correct calibration returns ``h`` for
 every row; 0.01 nT on a ~45,000 nT field leaves room for round-off only.
 """
-from offline_analysis.magnetic_calibration.reference import BAR_GYORA_ENU_NT
 
 
 def missing_reason():
@@ -28,6 +27,17 @@ def missing_reason():
 
 
 MISSING = missing_reason()
+
+
+def _reference():
+    """onyx's Bar-Gyora field (nT, east/north/up) and its magnitude, or (None, None) without onyx."""
+    if MISSING:
+        return None, None
+    from magnetics.earth_field import ISRAEL_BAR_GYORA
+    return ISRAEL_BAR_GYORA.field_nt, ISRAEL_BAR_GYORA.total_nt
+
+
+BAR_GYORA_ENU_NT, DEFAULT_REFERENCE_NT = _reference()
 
 TOLERANCE_NT = 0.01
 

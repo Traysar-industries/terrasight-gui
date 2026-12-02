@@ -1,6 +1,8 @@
 """Tests of dashboard/vn100_app.py: the VN-100 page files, sample snapshot, event stream and main."""
 import json
+from pathlib import Path
 import sys
+import tempfile
 import threading
 import unittest
 from unittest.mock import patch
@@ -10,6 +12,7 @@ from urllib.request import urlopen
 import posix_stubs  # noqa: F401  (lets sensors.vn100 import on Windows)
 from dashboard import vn100_app
 from dashboard.vn100_app import make_server
+from dashboard.web_assets import VENDOR_CACHE, WebAssets
 from sensors.vn100 import Measurements, decode_packet
 from vn100_helpers import PACKET
 
@@ -60,6 +63,26 @@ class HTTPTests(unittest.TestCase):
             second = event()
             self.assertEqual([sample['sequence'] for sample in second['samples']], [2])
             self.assertEqual(second['latest']['sequence'], 2)
+
+    def test_serves_the_page_and_web_files_by_plain_name(self):
+        for path, kind in (('/', 'text/html; charset=utf-8'), ('/app.js', 'text/javascript; charset=utf-8'),
+                           ('/onyx-runtime.js', 'text/javascript; charset=utf-8'), ('/vn100-reference.png', 'image/png')):
+            with self.subTest(path=path), urlopen(self.url + path) as response:
+                self.assertEqual(response.headers['Content-Type'], kind)
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+
+    def test_serves_the_onyx_runtime_that_live_calibration_loads(self):
+        with tempfile.TemporaryDirectory() as folder:
+            vendor = Path(folder) / 'vendor' / 'onyx'
+            vendor.mkdir(parents=True)
+            (vendor / 'onyx-wheel.json').write_text('{}')
+            (vendor / 'onyx-0.1.0-py3-none-any.whl').write_bytes(b'PK')
+            with patch.object(vn100_app, 'ASSETS', WebAssets(Path(folder))):
+                with urlopen(self.url + '/onyx-wheel.json') as response:
+                    self.assertEqual(response.headers['Cache-Control'], 'no-store')
+                with urlopen(self.url + '/onyx-0.1.0-py3-none-any.whl') as response:
+                    self.assertEqual(response.read(), b'PK')
+                    self.assertEqual(response.headers['Cache-Control'], VENDOR_CACHE)
 
     def test_invalid_cursor_and_unlisted_paths(self):
         for path in ('/api/samples?after=-1', '/api/samples?after=bad', '/../vn100.py'):

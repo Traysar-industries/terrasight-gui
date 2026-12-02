@@ -1,6 +1,6 @@
 """Tests of sensors/ap230.py: the AP230 reader on a fake serial port and, on POSIX, a pseudo-terminal.
 
-Rows are ASCII gauss stored as microtesla: +0.3000 -0.4000 +0.0000 G is (30, -40, 0) uT, |B| 50 uT.
+Rows are ASCII gauss, stored as received: +0.3000 -0.4000 +0.0000 G is kept as (0.3, -0.4, 0) G.
 """
 import os
 try:
@@ -47,7 +47,7 @@ class AP230Tests(unittest.TestCase):
             self.assertEqual(data['status'], 'live')
             self.assertEqual(data['count'], 2)
             self.assertEqual(data['nonmeasurement_lines'], 1)
-            self.assertEqual(data['samples'][0][1:], [30, -40, 0, 50])
+            self.assertEqual(data['samples'][0][1:], [0.3, -0.4, 0.0])
             self.assertEqual(data['latest'][1:4], [10,20,30])
             self.assertEqual(reader.stop()['status'], 'stopped')
             self.assertFalse(reader.snapshot()['running'])
@@ -76,7 +76,7 @@ class SnapshotTests(unittest.TestCase):
         reader = AP230Reader()
         for value in (b'+0.1000', b'+0.2000', b'+0.3000'):
             reader.accept(value + b' +0.0000 +0.0000', 0.0, 1.0)
-        self.assertEqual([s[1] for s in reader.snapshot(after=1)['samples']], [20.0, 30.0])
+        self.assertEqual([s[1] for s in reader.snapshot(after=1)['samples']], [0.2, 0.3])
         self.assertEqual(len(reader.snapshot(after=99)['samples']), 3, 'an unknown cursor returns everything')
 
 
@@ -96,7 +96,7 @@ class FakeSerialTests(unittest.TestCase):
     def test_rows_split_across_chunks_are_reassembled(self):
         data = self.run_reader(FakeSerial([*SPLIT_ROWS, b''])).snapshot()
         self.assertEqual((data['count'], data['nonmeasurement_lines']), (2, 1))
-        self.assertEqual(data['samples'][0][1:], [30, -40, 0, 50])
+        self.assertEqual(data['samples'][0][1:], [0.3, -0.4, 0.0])
         self.assertEqual((data['status'], data['error']), ('error', 'Serial device disconnected.'))
 
     def test_port_is_configured_and_restored_on_exit(self):

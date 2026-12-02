@@ -32,7 +32,7 @@
     stop(sensor){const state=captures.get(sensor);if(state)state.active=false;notify();},
     download(sensor){
       const state=captures.get(sensor);if(!state||state.active||!state.capture.samples.length)return;
-      const contents=JSON.stringify(state.capture.document()),url=URL.createObjectURL(new Blob([contents],{type:'application/json'}));
+      const contents=state.capture.text(),url=URL.createObjectURL(new Blob([contents],{type:'application/json'}));
       const link=document.createElement('a');link.href=url;link.download=`${sensor}-with-imu-${new Date(state.capture.started).toISOString().replace(/[:.]/g,'-')}.json`;
       document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
       state.downloaded=true;notify();
