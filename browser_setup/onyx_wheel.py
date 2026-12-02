@@ -1,6 +1,6 @@
 """The onyx-calibration wheel the pages load in Pyodide, and its manifest ``onyx-wheel.json``.
 
-``OnyxWheel.build`` asks an onyx-demo-sims checkout to build its wheel
+``OnyxWheel.build`` asks a terrasight-simulations-and-algorithms checkout to build its wheel
 (``python -m distribution --out``: the build code is onyx's) and ``copy``
 takes an already built wheel (on the Pi). Both copy this project's call
 router ``browser_api/onyx_api.py`` beside it and write ``onyx-wheel.json``

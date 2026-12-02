@@ -1,6 +1,6 @@
 # Project conventions
 
-terrasight-gui is a **display wrapper**: it acquires sensor data on the Pi, serves it and draws it. All logic lives in onyx-demo-sims (the onyx-calibration package), and this project calls it. Keep every change a display-wrapper change.
+terrasight-gui is a **display wrapper**: it acquires sensor data on the Pi, serves it and draws it. All logic lives in terrasight-simulations-and-algorithms (the onyx-calibration package), and this project calls it. Keep every change a display-wrapper change.
 
 ## What lives where
 
@@ -14,7 +14,7 @@ onyx holds everything that computes on data or defines a file: unit conversions,
 
 ## Adding logic
 
-1. Write it in onyx-demo-sims, with its tests, following that repo's AGENTS.md.
+1. Write it in terrasight-simulations-and-algorithms, with its tests, following that repo's AGENTS.md.
 2. Call it from here:
    - Pi or server code imports the onyx module.
    - A page adds a named call to this project's router `browser_api/onyx_api.py` (it only forwards to the onyx function, with a test in `tests/unit/browser_api/`) and uses `window.Onyx.call` / `Onyx.tryCall` (`web/onyx/onyx-runtime.js`), showing raw values while onyx is not ready. The router imports only onyx; it runs in Pyodide as the module `onyx_api`.

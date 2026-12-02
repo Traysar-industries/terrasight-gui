@@ -33,8 +33,8 @@ Python 3.12 or newer on Raspberry Pi OS (the bench Pi has 3.13.5) with the onyx-
 Install or update onyx on the Pi (repeat after every onyx change, so the Pi, its pages and the Mac run the same onyx):
 
 ```bash
-# On your computer: build the wheel with onyx-demo-sims (its own environment) and copy it to the Pi
-cd ../onyx-demo-sims && python -m distribution --out ~/onyx-wheel
+# On your computer: build the wheel with terrasight-simulations-and-algorithms (its own environment) and copy it to the Pi
+cd ../terrasight-simulations-and-algorithms && python -m distribution --out ~/onyx-wheel
 scp ~/onyx-wheel/onyx_calibration-*.whl <pi-user>@<pi-host>:~/
 
 # On the Pi: numpy and scipy come from PyPI as 64-bit ARM wheels, so `uname -m` must print aarch64
@@ -81,7 +81,7 @@ Recording is shared across browser tabs and continues through page reload/closur
 
 ## Where the Logic Lives: onyx
 
-This project only displays data and serves it. Every algorithm, unit conversion, calibration and file format lives in onyx-demo-sims (the onyx-calibration package), and this project calls it:
+This project only displays data and serves it. Every algorithm, unit conversion, calibration and file format lives in terrasight-simulations-and-algorithms (the onyx-calibration package), and this project calls it:
 
 - **On the Pi**, the readers use onyx for MC95A block statistics and spectra (`instruments.mc95a`, `instruments.mc95a_spectrum`), for the capture analysis and files (`instruments.mc95a_capture`, `scans.files.capture_summary`) and for the VN-100 and AP230 recordings (`scans.files.scan_recorder.ScanRecorder` with `instruments.vn100` and `instruments.ap230`). The AP230 is kept and recorded in gauss as received.
 - **On the server**, the Calibration and Offline Data endpoints (`offline_analysis/web_api/`) only validate requests and call onyx (`scans.views`, `calibration`, `navigation`).
@@ -90,7 +90,7 @@ This project only displays data and serves it. Every algorithm, unit conversion,
 Set up the browser runtime once per checkout, and again after onyx changes; then restart the dashboard or preview, which index `web/` at start:
 
 ```bash
-.venv/bin/python -m browser_setup                 # Pyodide 314.0.8 + numpy (hash-checked) and the wheel built from ../onyx-demo-sims
+.venv/bin/python -m browser_setup                 # Pyodide 314.0.8 + numpy (hash-checked) and the wheel built from ../terrasight-simulations-and-algorithms
 .venv/bin/python -m browser_setup --wheel FILE    # on the Pi: use an already built onyx wheel
 ```
 
@@ -113,7 +113,7 @@ Open AP230 JSON with **Open Magnetic…** in Offline Data or **Open Scan…** in
 | `offline_analysis/` | `web_api/`: the JSON endpoints of the Calibration and Offline Data views (`router.py`, `scan_endpoints.py`, `calibration_endpoints.py`, `request_fields.py`, `reply.py`). They validate the request and call onyx (`scans.views`, `calibration`, `navigation`), imported only per request |
 | `browser_setup/` | `python -m browser_setup`: downloads the pinned Pyodide runtime and numpy (`pyodide_vendor.py`) and builds or copies the onyx wheel with its manifest (`onyx_wheel.py`) into the git-ignored `web/vendor/` |
 | `desktop_tools/` | Run on the Mac, never the Pi. `preview_theme.py`: local read-only preview (`preview_handler.py`, `preview_server.py`). `connect_pi.py`: joins the Pi's shared tmux session |
-| `examples/` | Mock files to try the Calibration and Offline Data tabs: a calibration tumble, its fitted calibration and a survey scan. onyx makes them: `py -3 examples/bench_mock_data.py --out <folder>` in onyx-demo-sims |
+| `examples/` | Mock files to try the Calibration and Offline Data tabs: a calibration tumble, its fitted calibration and a survey scan. onyx makes them: `py -3 examples/bench_mock_data.py --out <folder>` in terrasight-simulations-and-algorithms |
 | `web/` | Browser-only values, plots, and connection status. `pages/` (HTML), `assets/` (style, font licence, housing photo), `live/` (instrument views, VN-100 pose and capsule), `live_calibration/`, `offline/` (Calibration and Offline Data), `recordings/`, `onyx/` (the onyx runtime: Pyodide loader and call bridge), and the git-ignored `vendor/`. Pages keep flat URLs such as `/pose.js`; the servers look each name up with `web_assets.py` |
 | `tests/` | `unit/` mirrors the source packages, one `test_<module>.py` per module; `integration/` runs real modules together and entry points as scripts; `browser/` mirrors `web/` (Node, no packages). Shared helpers (`analysis_helpers.py`, `calibration_model.py`, `serial_fakes.py`, ...) sit in `tests/`; `browser/onyx_stub.cjs` stands in for onyx in the page tests |
 
@@ -128,7 +128,7 @@ python3 -m unittest discover -s tests -v
 node tests/browser/run_all.cjs
 ```
 
-Node.js is needed for development only. `run_all.cjs` runs every browser test in its own process. Serial reader tests use a fake port (`tests/serial_fakes.py`) and run anywhere; the pseudo-terminal tests skip outside POSIX, and the onyx-backed tests skip without numpy, scipy and onyx (set up the `.venv` described under Calibration and Offline Data to run them). The page tests use `tests/browser/onyx_stub.cjs`; `tests/browser/onyx/onyx_runtime_integration.cjs` runs the real onyx under the real Pyodide and is skipped until `python -m browser_setup` has been run. The algorithms themselves are tested in onyx-demo-sims. Coverage:
+Node.js is needed for development only. `run_all.cjs` runs every browser test in its own process. Serial reader tests use a fake port (`tests/serial_fakes.py`) and run anywhere; the pseudo-terminal tests skip outside POSIX, and the onyx-backed tests skip without numpy, scipy and onyx (set up the `.venv` described under Calibration and Offline Data to run them). The page tests use `tests/browser/onyx_stub.cjs`; `tests/browser/onyx/onyx_runtime_integration.cjs` runs the real onyx under the real Pyodide and is skipped until `python -m browser_setup` has been run. The algorithms themselves are tested in terrasight-simulations-and-algorithms. Coverage:
 
 ```bash
 python3 -m coverage run --source=dashboard,sensors,offline_analysis,desktop_tools,browser_setup,browser_api -m unittest discover -s tests
@@ -212,7 +212,7 @@ The preview requests compressed telemetry, resolves the Pi hostname once, and ca
 
 The dashboard's Calibration and Offline Data tabs (`/calibration`, `/offline`) work on files, not live acquisition. They are ported from the Simulation-Examples `calibration_crop`, `sensor_calibration` and `sensor_viewer` windows. The browser reads the chosen file and sends its text with each request to `offline_analysis/web_api/`; the server stores nothing. The local preview answers these requests itself, on the Mac's files, and never forwards them to the Pi; acquisition controls stay read-only there.
 
-All scan and calibration work is done by onyx-demo-sims: `scans` reads, crops, converts units and calibrates (`ScanData`, `MagneticScan`, `ElectromagneticScan`), `scans.views` adapts them to these views (loading the file text, the crop window, channel pre-selection, degrees and nT for the plots, the Offline Data graphs), `calibration` fits (`EllipsoidCalibration`, `ImuCalibration`, `MagneticCalibrator`) and `navigation` turns raw IMU readings into angles. terrasight only passes requests to it.
+All scan and calibration work is done by terrasight-simulations-and-algorithms: `scans` reads, crops, converts units and calibrates (`ScanData`, `MagneticScan`, `ElectromagneticScan`), `scans.views` adapts them to these views (loading the file text, the crop window, channel pre-selection, degrees and nT for the plots, the Offline Data graphs), `calibration` fits (`EllipsoidCalibration`, `ImuCalibration`, `MagneticCalibrator`) and `navigation` turns raw IMU readings into angles. terrasight only passes requests to it.
 
 **Raw IMU readings.** onyx calibrates with yaw/pitch/roll. When a file has no yaw, pitch and roll columns but has a raw accelerometer triple (`acc_x…`, `accel_*`, `acceleration_*_m_s2`, `specific_force_*`; m/s², or g with `g` in the name) onyx computes `imu_yaw_rad`, `imu_pitch_rad` and `imu_roll_rad` and adds them to the scan (`navigation.imu_attitude`). Axes are the IMU body axes forward/right/down; a level IMU at rest reads (0, 0, −g), as the VN-100 does. With a gyroscope triple (`gyro_*`, `angular_rate_*_rad_s`, `omega_*`; rad/s, or deg/s with `deg`/`dps` in the name) and a time axis, onyx `StrapdownNavigator` integrates the rates: roll and pitch are levelled from the first 10 rows, so **the recording must start still**, and yaw starts at 0, so it is relative to the starting heading (start facing north for true headings) and drifts with gyro bias. Equal receipt times (several packets read together) are spread evenly. With an accelerometer only, each row's roll and pitch come from gravity (right only while the IMU is not accelerating) and yaw is 0; such angles cannot drive the IMU method, which needs turns about all three axes, so use the ellipsoid method. Files that already have yaw/pitch/roll (the VN-100) keep their own. **Show Yaw/Pitch/Roll** says when angles were computed and what their yaw means; saved crops include the computed columns when selected.
 
@@ -220,10 +220,10 @@ All scan and calibration work is done by onyx-demo-sims: `scans` reads, crops, c
 
 **Calibrate from File…** is the one-button calibration: import a calibration scan (any file the view reads, for example a saved crop) and every row of it is fitted with the onyx `calibration` package, no scan needs to be open. The file decides the calibration: with yaw, pitch and roll columns (its own, or computed from a raw IMU) it uses the IMU method, without them the ellipsoid method (without IMU); the panel says which it chose, why, and how many rows were used. **Fit Cropped Window** instead fits the open scan's window and selected channels. Both offer the result as onyx JSON (`onyx-vector-calibration/1`). For the window fit, method `auto` uses `imu` when yaw, pitch and roll are selected (offset, scale, soft iron, misalignment to the IMU and the Earth field), otherwise `ellipsoid` (|B| is calibrated; components keep the sensor's misalignment). The reference |B| defaults to WMM2025 Bar-Gyora, 45,201.5 nT. Mounting matters only for the ellipsoid method: `enu` means sensor X/Y/Z point east/north/up when level and facing north (the synthetic data), `body` means forward/right/down (the VN-100). **Download Calibrated Scan** applies the fitted or an opened calibration JSON to every row of the open scan, as `C (B_raw − b)`, and downloads the sample axis plus `B_east_nT`, `B_north_nT`, `B_up_nT` and `B_total_nT`. It rotates with the scan's yaw/pitch/roll when present, else it assumes a level, north-facing sensor. B units come from the column names (T, µT, nT, gauss; none means nT); angle columns with `rad` or `deg` in the name use that unit, otherwise values beyond ±2π are read as degrees. Rows with a missing value are skipped.
 
-Both tabs need the onyx-calibration package (numpy, scipy, Python 3.12+). Without it every analysis request answers 503 with the reason and the Fit badge shows Fit Unavailable. For development, install an onyx-demo-sims checkout in editable *compat* mode, then set up the browser runtime. On the Mac:
+Both tabs need the onyx-calibration package (numpy, scipy, Python 3.12+). Without it every analysis request answers 503 with the reason and the Fit badge shows Fit Unavailable. For development, install a terrasight-simulations-and-algorithms checkout in editable *compat* mode, then set up the browser runtime. On the Mac:
 
 ```bash
-python3.12 -m venv .venv && .venv/bin/pip install -e ../onyx-demo-sims --config-settings editable_mode=compat
+python3.12 -m venv .venv && .venv/bin/pip install -e ../terrasight-simulations-and-algorithms --config-settings editable_mode=compat
 .venv/bin/python -m browser_setup
 .venv/bin/python desktop_tools/preview_theme.py
 ```
@@ -243,7 +243,7 @@ The window updates while Offline Data stays open.
 
 **Save files in Offline Data.** **Save Magnetic Scan** and **Save Electromagnetic Scan** download copies in their original file formats. After applying a calibration, **Save Calibrated Scan CSV** downloads the calibrated magnetic scan with its sample axis and east, north, up, and total field in nT. **Save Open Calibration JSON** downloads the currently opened calibration file.
 
-Regression checks: the tests under `tests/unit/offline_analysis/`, `tests/integration/test_offline_calibrate_flow.py` and `tests/integration/test_raw_imu_calibration.py` (a tumble recorded with only an accelerometer and gyroscope, fitted and applied end to end; they skip without numpy, scipy and onyx) and `node tests/browser/offline/scan_views.cjs`. The analysis itself is tested in onyx-demo-sims (`tests/unit/scans_tests/views_tests/`, `calibration_tests/`, `navigation_tests/`).
+Regression checks: the tests under `tests/unit/offline_analysis/`, `tests/integration/test_offline_calibrate_flow.py` and `tests/integration/test_raw_imu_calibration.py` (a tumble recorded with only an accelerometer and gyroscope, fitted and applied end to end; they skip without numpy, scipy and onyx) and `node tests/browser/offline/scan_views.cjs`. The analysis itself is tested in terrasight-simulations-and-algorithms (`tests/unit/scans_tests/views_tests/`, `calibration_tests/`, `navigation_tests/`).
 
 ### Live Calibration
 

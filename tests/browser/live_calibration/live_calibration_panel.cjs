@@ -1,6 +1,6 @@
 // Tests web/live-calibration-panel.js: the saved calibration per sensor, the status text,
 // the panel's Open/Remove behavior and what it asks onyx (a stub with canned replies;
-// onyx's calibration math is tested in onyx-demo-sims). Minimal fake DOM and storage.
+// onyx's calibration math is tested in terrasight-simulations-and-algorithms). Minimal fake DOM and storage.
 // Run: node tests/browser/live_calibration/live_calibration_panel.cjs
 const assert = require('node:assert/strict');
 const { webFile } = require('../web_files.cjs');

@@ -1,6 +1,6 @@
 'use strict';
 /* onyx in this page. All analysis (unit conversions, spectra views, live calibration,
-   recordings, offline axis graphs) is onyx's (onyx-demo-sims); this file only loads it
+   recordings, offline axis graphs) is onyx's (terrasight-simulations-and-algorithms); this file only loads it
    and passes calls through. It loads the Pyodide runtime and numpy, then the onyx wheel
    and this project's call router (browser_api/onyx_api.py) named by /onyx-wheel.json,
    all from this server (``python -m browser_setup`` puts them in web/vendor). Pages call

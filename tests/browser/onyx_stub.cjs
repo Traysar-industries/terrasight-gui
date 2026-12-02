@@ -1,6 +1,6 @@
 /* A stand-in for window.Onyx in the browser tests. Pages only pass data to onyx and draw
    what it returns, so these tests give canned replies by call name and check the calls a
-   page makes and what it draws; onyx's own math is tested in onyx-demo-sims, and
+   page makes and what it draws; onyx's own math is tested in terrasight-simulations-and-algorithms, and
    tests/browser/onyx/onyx_runtime_integration.cjs runs the real onyx under Pyodide.
    A reply may be a value or a function of the call's arguments (canned, never math). */
 function onyxStub(replies = {}, { ready = true } = {}) {

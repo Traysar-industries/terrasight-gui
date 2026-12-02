@@ -3,7 +3,7 @@
    onyx's view (readings, peaks text, plot autoscaling and line gaps), the badge and notices for
    every acquisition state, paused plots, the acquisition command and shared settings; the raw
    view before onyx loads; then the stand-alone page losing its connection. onyx is a stub with
-   canned views (the conversions themselves are tested in onyx-demo-sims). */
+   canned views (the conversions themselves are tested in terrasight-simulations-and-algorithms). */
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { runWebScript } = require('../web_files.cjs');

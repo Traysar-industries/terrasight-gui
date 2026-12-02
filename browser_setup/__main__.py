@@ -1,7 +1,7 @@
 """``python -m browser_setup``: put Pyodide and the onyx wheel under ``web/vendor`` for the pages.
 
-``--onyx DIR`` builds the wheel from an onyx-demo-sims checkout (default:
-the sibling ``../onyx-demo-sims``); ``--wheel FILE`` uses an already built
+``--onyx DIR`` builds the wheel from a terrasight-simulations-and-algorithms checkout (default:
+the sibling ``../terrasight-simulations-and-algorithms``); ``--wheel FILE`` uses an already built
 wheel instead (on the Pi). ``--skip-pyodide`` keeps an existing runtime. Restart
 the dashboard or preview afterwards: servers index ``web/`` when they start.
 """
@@ -17,14 +17,14 @@ from browser_setup.pyodide_vendor import VERSION, PyodideVendor
 from dashboard.web_assets import WEB
 
 VENDOR = WEB / 'vendor'
-DEFAULT_ONYX = WEB.parent.parent / 'onyx-demo-sims'
+DEFAULT_ONYX = WEB.parent.parent / 'terrasight-simulations-and-algorithms'
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     """The command line options."""
     parser = argparse.ArgumentParser(prog='python -m browser_setup', description=__doc__)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument('--onyx', type=Path, default=DEFAULT_ONYX, help='onyx-demo-sims checkout to build from')
+    source.add_argument('--onyx', type=Path, default=DEFAULT_ONYX, help='terrasight-simulations-and-algorithms checkout to build from')
     source.add_argument('--wheel', type=Path, help='an already built onyx_calibration wheel')
     parser.add_argument('--skip-pyodide', action='store_true', help='keep the Pyodide runtime already in place')
     return parser.parse_args(argv)

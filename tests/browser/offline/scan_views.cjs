@@ -27,7 +27,7 @@ const close=(a,b,tol=1e-9,message)=>assert.ok(Math.abs(a-b)<=tol,`${message||''}
   assert.equal(P.stem('scan.v2.csv'),'scan.v2');assert.equal(P.stem('noext'),'noext');
 }
 
-/* ---- offline.js: the graphs are onyx's (scans.views.axis_frame, tested in onyx-demo-sims);
+/* ---- offline.js: the graphs are onyx's (scans.views.axis_frame, tested in terrasight-simulations-and-algorithms);
    offline.js registers each series once, sends theta/phi per redraw and shows onyx's reasons. */
 {
   const {onyxStub}=require('../onyx_stub.cjs');

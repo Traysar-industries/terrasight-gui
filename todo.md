@@ -1,6 +1,5 @@
 
 
-- [x] Reminder (2026-12-02): on the Pi run `python3 --version; python3 -c "import numpy; print(numpy.__version__)"` and paste the output to Claude (needed to install onyx on the Pi for todo 6)
 
 10. Make a branch called deal with file error
 11. Deal with the error that the electromagnetic file is too large

@@ -36,10 +36,10 @@ class OnyxWheelTests(unittest.TestCase):
     def test_build_uses_onyx_and_writes_the_manifest(self):
         (self.folder).mkdir(parents=True)
         (self.folder / 'onyx_calibration-1.0.0-py3-none-any.whl').write_bytes(b'old')
-        wheel = OnyxWheel(self.folder, self.builder()).build(self.root / 'onyx-demo-sims')
+        wheel = OnyxWheel(self.folder, self.builder()).build(self.root / 'terrasight-simulations-and-algorithms')
         self.assertEqual(wheel.name, WHEEL)
         self.assertEqual(self.command[1:4], ['-m', 'distribution', '--out'])
-        self.assertEqual(self.cwd, self.root / 'onyx-demo-sims')
+        self.assertEqual(self.cwd, self.root / 'terrasight-simulations-and-algorithms')
         self.assertEqual(json.loads((self.folder / MANIFEST).read_text()),
                          {'wheel': WHEEL, 'version': '1.2.3', 'api': 'onyx_api.py'})
         self.assertEqual([p.name for p in self.folder.glob('*.whl')], [WHEEL])

@@ -2,7 +2,7 @@
    electromagnetic files, the status line, the |B| graphs (ticks, trace, heading), clicking a
    graph to open its per-axis page with a marker, rotating and resetting the axis frame, going
    back, and redrawing on resize. The graphs are onyx's (scans.views.axis_frame, tested in
-   onyx-demo-sims): onyx is a stub whose canned graphs depend only on the sensor and angles. */
+   terrasight-simulations-and-algorithms): onyx is a stub whose canned graphs depend only on the sensor and angles. */
 const assert = require('node:assert/strict');
 const { offlinePage, flush, file, reply } = require('./fake_page.cjs');
 const { onyxStub } = require('../onyx_stub.cjs');
