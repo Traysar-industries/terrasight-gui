@@ -8,4 +8,3 @@
 19. Make it possible to crop the scan on x axis (on the sample rate scale, not Bx)
 20. 
 
-25. [ ] Move the AP230 -> IMU axis rotation (sensor X=-IMU Z, Y=Y, Z=IMU X; web/live/ap230-frame.js) into terrasight-simulations (onyx, instruments.ap230) and delete it from this project
