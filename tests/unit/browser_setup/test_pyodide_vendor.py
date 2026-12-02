@@ -61,8 +61,12 @@ class VendorTests(unittest.TestCase):
     def test_missing_runtime_file(self):
         archive = core_archive(skip=('pyodide.asm.wasm',))
         with patch.object(pyodide_vendor, 'CORE_SHA256', hashlib.sha256(archive).hexdigest()), \
-                self.assertRaises((KeyError, ValueError)):
+                self.assertRaisesRegex(ValueError, 'core archive has no pyodide.asm.wasm'):
             PyodideVendor(self.folder, self.fetcher(archive)).install()
+
+    def test_package_missing_from_the_lock_file(self):
+        with self.assertRaisesRegex(ValueError, 'has no package numpy'):
+            PyodideVendor.lock_entry({'packages': {}}, 'numpy')
 
     def test_checked(self):
         self.assertEqual(checked(b'x', hashlib.sha256(b'x').hexdigest(), 'x'), b'x')

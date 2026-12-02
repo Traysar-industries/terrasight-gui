@@ -49,6 +49,8 @@ console.log('PASS: calibration store per sensor');
 // Status text names the frame each sensor uses, |B| and the reference.
 assert.equal(statusText(SENSORS.vn100, null, null).badge, 'Off');
 assert.equal(statusText(SENSORS.vn100, { name: 'cal.json', summary: null }, null).badge, 'Waiting');
+assert.deepEqual(statusText(SENSORS.vn100, { name: 'cal.json', summary: null }, null, { state: 'failed', reason: 'no wheel' }),
+  { badge: 'Cannot apply', detail: 'cal.json needs onyx, which failed to load (no wheel).' });
 const calibration = { name: 'cal.json', text: TEXT, summary: SUMMARY };
 const vnStatus = statusText(SENSORS.vn100, calibration, { enu: [0, 45000, 0], total: 45180.4 });
 assert.equal(vnStatus.badge, 'Applied');
@@ -127,6 +129,12 @@ assert.deepEqual([SENSORS.vn100.field({ magnetic: [1, 2, 3] }), SENSORS.vn100.at
   assert.match(box.elements['[role=alert]'].textContent, /onyx has not loaded yet/);
   later.set('ready');
   assert.deepEqual([pending.calibration.summary, box.elements['[role=status]'].textContent], [SUMMARY, 'Applied']);
+  // If onyx fails instead, the saved file says it cannot be applied rather than waiting forever.
+  const broken = onyxStub(replies(), { ready: false }), brokenBox = fakeContainer(), kept = fakeStorage();
+  new CalibrationStore('ap230', kept).save('saved.json', TEXT);
+  new LiveCalibrationPanel(brokenBox, 'ap230', () => {}, kept, broken);
+  broken.set('failed');
+  assert.equal(brokenBox.elements['[role=status]'].textContent, 'Cannot apply');
   // A saved file onyx rejects is removed with the reason.
   const bad = fakeStorage(), badBox = fakeContainer();
   new CalibrationStore('vn100', bad).save('old.json', '{"format":"old"}');

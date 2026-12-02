@@ -13,7 +13,7 @@ function view(rows){
 }
 // Display-only live calibration: calibrated rows are [time, east, north, up, |B|] in nT.
 const calibration=new window.LiveCalibrationPanel.LiveCalibrationPanel($('live-calibration'),'ap230',showCalibrated);
-function showCalibrated(){$('calibrated').hidden=!calibration.calibration;update();draw();}
+function showCalibrated(){$('calibrated').hidden=!calibration.calibration?.summary;update();draw();}  // only once onyx has read it
 showCalibrated();  // a calibration saved in this browser applies as soon as the page opens
 window.Onyx?.subscribe(()=>{update();draw();});
 function calibratedRows(samples){
@@ -75,7 +75,7 @@ function draw(){
   const samples=plotData?.samples||[],{rows,scale}=view(samples);
   chart('axes-plot',[1,2,3],...scale.axes,rows,scale.unit);
   if(scale.total)chart('total-plot',[4],...scale.total,rows,scale.unit);else chart('total-plot',[],0,1,[],'|B| needs onyx');
-  if(!calibration.calibration)return;
+  if(!calibration.calibration?.summary)return;
   const calibratedSamples=calibratedRows(samples);
   chart('calibrated-axes-plot',[1,2,3],-65000,65000,calibratedSamples,'nT');chart('calibrated-total-plot',[4],0,115000,calibratedSamples,'nT');
 }

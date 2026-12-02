@@ -72,8 +72,8 @@ function fakeApi(log) {
     document: { readyState: 'complete', createElement: element, head: { append(script) { elements.push(script); page.loadPyodide = async options => { fetched.push(['runtime', options.indexURL]); return pyodide; }; script.onload(); } },
       body: { prepend(node) { elements.push(node); } } },
     fetch: async (url, options) => { fetched.push([url, options?.cache ?? null]);
-      return url === '/onyx-wheel.json' ? { json: async () => ({ wheel: 'onyx_calibration-1.0.0-py3-none-any.whl', version: '1.0.0', api: 'onyx_api.py' }) }
-        : url === '/onyx_api.py' ? { text: async () => 'API = None' } : { arrayBuffer: async () => new ArrayBuffer(3) }; } };
+      return url === '/onyx-wheel.json' ? { ok: true, json: async () => ({ wheel: 'onyx_calibration-1.0.0-py3-none-any.whl', version: '1.0.0', api: 'onyx_api.py' }) }
+        : url === '/onyx_api.py' ? { ok: true, text: async () => 'API = None' } : { ok: true, arrayBuffer: async () => new ArrayBuffer(3) }; } };
   page.window = page; page.parent = page;
   runWebScript('onyx-runtime.js', vm.createContext(page));
   const [script, banner] = elements;
@@ -87,11 +87,31 @@ function fakeApi(log) {
   assert.deepEqual(written, [['/site-packages/onyx_api.py', 'API = None']]);
   assert.deepEqual([page.Onyx.ready, page.Onyx.version, banner.hidden], [true, '1.0.0', true]);
 
-  // An iframe shares its parent's runtime instead of loading another one.
-  const child = { console, document: { readyState: 'complete', createElement: element, body: { prepend() {} } }, parent: page };
+  // An iframe shares its parent's runtime instead of loading another one; unloading it removes its listeners.
+  const child = { console, document: { readyState: 'complete', createElement: element, body: { prepend() {} } }, parent: page,
+    addEventListener(type, fn) { child[type] = fn; } };
   child.window = child;
+  const before = page.Onyx.listeners.size;
   runWebScript('onyx-runtime.js', vm.createContext(child));
-  assert.equal(child.Onyx, page.Onyx);
+  assert.equal(Object.getPrototypeOf(child.Onyx), page.Onyx);
+  assert.deepEqual([child.Onyx.ready, child.Onyx.version], [true, '1.0.0']);
+  const unsubscribe = child.Onyx.subscribe(() => {});
+  child.Onyx.subscribe(() => {});
+  assert.equal(page.Onyx.listeners.size, before + 3, 'banner and two page listeners');
+  unsubscribe();
+  assert.equal(page.Onyx.listeners.size, before + 2);
+  child.pagehide();
+  assert.equal(page.Onyx.listeners.size, before, 'nothing left behind after unload');
+
+  // A file missing on the server names it and the setup command, instead of a parse error.
+  const noWheel = { ...page, fetch: async url => (url === '/onyx-wheel.json' ? { ok: false, status: 404 } : page.fetch(url)) };
+  noWheel.window = noWheel; noWheel.parent = noWheel; noWheel.loadPyodide = async () => pyodide;
+  noWheel.document = { readyState: 'complete', createElement: element, head: page.document.head, body: { prepend(node) { noWheel.banner = node; } } };
+  console.error = () => {};
+  runWebScript('onyx-runtime.js', vm.createContext(noWheel));
+  for (let k = 0; k < 10; k++) await flush();
+  console.error = quiet;
+  assert.match(noWheel.banner.textContent, /onyx-wheel\.json is not installed on this server \(HTTP 404\): run "python -m browser_setup"/);
 
   // Without the runtime on the server the banner says onyx failed.
   const missing = { console, document: { readyState: 'loading', createElement: element, addEventListener(type, fn) { missing.start = fn; },

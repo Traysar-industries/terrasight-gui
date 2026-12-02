@@ -107,5 +107,8 @@ async function view(answers) {
   assert.deepEqual([unsupported.text('fit-badge'), unsupported.node('fit-badge').className], ['Fit Unavailable', 'badge disconnected']);
   assert.deepEqual([unsupported.text('fit-unavailable'), unsupported.node('fit-unavailable').hidden], ['The dashboard server did not report calibration support.', false]);
   assert.equal(unsupported.node('fit-file').disabled, true);
+  const noOnyx = await view({ '/api/calibration/status': () => reply({ available: false, reason: 'onyx missing', default_reference_nt: null }) });
+  assert.equal(noOnyx.node('reference').value, '', 'no default reference: blank, not 0');
+  assert.equal(noOnyx.run('state.defaultReference'), undefined);
   console.log('PASS: calibration view without server support');
 })().catch(error => { console.error(error); process.exitCode = 1; });

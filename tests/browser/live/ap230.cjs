@@ -121,6 +121,15 @@ const reading = (extra = {}) => ({ status: 'live', running: true, count: 1234, r
   assert.deepEqual([raw.node('x').textContent, raw.node('x-unit').textContent], ['10.00', 'µT']);
   console.log('PASS: AP230 raw gauss until onyx is ready');
 
+  // A saved calibration onyx has not read keeps the calibrated plots hidden, also when onyx fails.
+  const failing = page({ fetch: async () => reply, onyx: onyxStub(onyxReplies(), { ready: false }) });
+  failing.run("calibration.set({name:'saved.json',text:'{}',summary:null},false)");
+  assert.equal(failing.node('calibrated').hidden, true, 'nothing calibrated to show yet');
+  failing.onyx.set('failed');
+  assert.equal(failing.node('calibrated').hidden, true);
+  assert.equal(failing.node('live-calibration').children['[role=status]'].textContent, 'Cannot apply');
+  console.log('PASS: AP230 calibrated plots wait for onyx');
+
   // Without the shared feed the page polls /api/ap230 itself.
   let answer = { ok: true, json: async () => reading() };
   const polled = page({ telemetry: false, fetch: async url => { assert.equal(url, '/api/ap230'); if (answer instanceof Error) throw answer; return answer; } });

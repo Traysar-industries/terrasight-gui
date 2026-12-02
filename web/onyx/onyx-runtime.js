@@ -7,7 +7,8 @@
    ``Onyx.call(name, args)`` (synchronous once ready; throws with onyx's message) or
    ``Onyx.tryCall(name, args, fallback)``, and ``Onyx.subscribe`` to redraw when the
    state changes. Until onyx is ready, or if it fails, pages show raw values and the
-   banner says why. Overview iframes share the parent page's instance. */
+   banner says why. Overview iframes share the parent page's instance through a view
+   whose subscriptions end when the iframe unloads. */
 (function(root){
 const BANNER={loading:'Loading onyx… converted values appear when it is ready.',
   failed:'onyx failed to load: converted values unavailable.'};
@@ -22,6 +23,13 @@ function nullify(value){
   return value;
 }
 
+/** The server's response for ``path``; a missing file fails with the setup command to run. */
+async function served(path,options){
+  const response=await root.fetch(path,options);
+  if(!response.ok)throw new Error(`${path} is not installed on this server (HTTP ${response.status}): run "python -m browser_setup"`);
+  return response;
+}
+
 /** Load Pyodide, numpy, the onyx wheel and the router; resolve the router's ``onyx_api.API``. */
 async function loadOnyx(){
   if(typeof root.loadPyodide!=='function')await new Promise((resolve,reject)=>{
@@ -31,12 +39,12 @@ async function loadOnyx(){
   });
   const pyodide=await root.loadPyodide({indexURL:'/'});
   await pyodide.loadPackage('numpy');
-  const manifest=await (await root.fetch('/onyx-wheel.json',{cache:'no-store'})).json();
-  const wheel=await (await root.fetch('/'+manifest.wheel)).arrayBuffer();
+  const manifest=await (await served('/onyx-wheel.json',{cache:'no-store'})).json();
+  const wheel=await (await served('/'+manifest.wheel)).arrayBuffer();
   const purelib=pyodide.runPython("import sysconfig; sysconfig.get_paths()['purelib']");
   pyodide.unpackArchive(new Uint8Array(wheel),'wheel',{extractDir:purelib});
   if(!manifest.api)throw new Error('the onyx call router is missing: run "python -m browser_setup" again');
-  const router=await (await root.fetch('/'+manifest.api,{cache:'no-store'})).text();
+  const router=await (await served('/'+manifest.api,{cache:'no-store'})).text();
   pyodide.FS.writeFile(purelib+'/onyx_api.py',router);
   return {api:pyodide.pyimport('onyx_api').API,version:manifest.version};
 }
@@ -81,13 +89,21 @@ function showBanner(runtime,body){
   runtime.subscribe(()=>{banner.textContent=runtime.bannerText();banner.hidden=runtime.ready;});
 }
 
+/** The parent's ``runtime`` as seen by an iframe ``frame``: its subscriptions end when the frame unloads. */
+function frameView(runtime,frame){
+  const view=Object.create(runtime),removers=new Set();
+  view.subscribe=listener=>{const remove=runtime.subscribe(listener);removers.add(remove);return()=>{removers.delete(remove);remove();};};
+  frame.addEventListener?.('pagehide',()=>{for(const remove of removers)remove();removers.clear();});
+  return view;
+}
+
 let shared=null;
 try{if(root.parent&&root.parent!==root&&root.parent.Onyx)shared=root.parent.Onyx;}catch{}
 const api={OnyxRuntime,nullify,BANNER};
 root.OnyxRuntime=api;
 if(typeof module!=='undefined')module.exports=api;
 else{
-  root.Onyx=shared||new OnyxRuntime();
+  root.Onyx=shared?frameView(shared,root):new OnyxRuntime();
   const start=()=>showBanner(root.Onyx,root.document.body);
   if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',start);else start();
 }

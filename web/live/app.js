@@ -79,7 +79,7 @@ function calibrate(samples) {
 }
 function recalibrate() {
   calibrate(history);
-  calibratedPanel.article.hidden = !calibration.calibration; calibratedPanel.range = null;
+  calibratedPanel.article.hidden = !calibration.calibration?.summary; calibratedPanel.range = null;  // only once onyx has read it
   showLatest(); queueDraw();
 }
 function showLatest() {

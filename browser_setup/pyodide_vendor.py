@@ -52,7 +52,15 @@ class PyodideVendor:
         self.folder.mkdir(parents=True, exist_ok=True)
         written = self.runtime()
         lock = json.loads((self.folder / 'pyodide-lock.json').read_text(encoding='utf-8'))
-        return written + [self.package(lock['packages'][name]) for name in PACKAGES]
+        return written + [self.package(self.lock_entry(lock, name)) for name in PACKAGES]
+
+    @staticmethod
+    def lock_entry(lock: dict, name: str) -> dict[str, str]:
+        """The ``pyodide-lock.json`` entry of package ``name``; ValueError when the release has none."""
+        try:
+            return lock['packages'][name]
+        except KeyError:
+            raise ValueError(f'Pyodide {VERSION} has no package {name}') from None
 
     def runtime(self) -> list[Path]:
         """Extract RUNTIME_FILES from the checked core archive."""
@@ -60,7 +68,10 @@ class PyodideVendor:
         written = []
         with tarfile.open(fileobj=io.BytesIO(archive), mode='r:bz2') as tar:
             for name in RUNTIME_FILES:
-                member = tar.extractfile(f'pyodide/{name}')
+                try:
+                    member = tar.extractfile(f'pyodide/{name}')
+                except KeyError:  # not in the archive (None: present but not a regular file)
+                    member = None
                 if member is None:
                     raise ValueError(f'the Pyodide core archive has no {name}')
                 written.append(self._write(name, member.read()))

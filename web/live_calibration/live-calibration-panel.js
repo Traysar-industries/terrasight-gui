@@ -38,10 +38,11 @@ class CalibrationStore{
   clear(){try{this.storage?.removeItem(this.key);}catch{}}
 }
 
-/** Status line text for ``calibration`` ({name, summary}) on ``sensor`` and the latest ``result``. */
-function statusText(sensor,calibration,result){
+/** Status line text for ``calibration`` ({name, summary}) on ``sensor``, the latest ``result`` and the ``onyx`` runtime. */
+function statusText(sensor,calibration,result,onyx=null){
   if(!calibration)return {badge:'Off',detail:`No calibration. Open an onyx calibration JSON (from the Calibration tab) to show the calibrated ${sensor.label} field east/north/up in nT. Raw values stay unchanged.`};
   const summary=calibration.summary;
+  if(!summary&&onyx?.state==='failed')return {badge:'Cannot apply',detail:`${calibration.name} needs onyx, which failed to load${onyx.reason?` (${onyx.reason})`:''}.`};
   if(!summary)return {badge:'Waiting',detail:`${calibration.name} is applied as soon as onyx has loaded.`};
   const fitted=summary.sample_count?`, fitted on ${summary.sample_count.toLocaleString()} rows`:'';
   const frame=sensor.hasAttitude?'rotated with the live yaw/pitch/roll':'no attitude: sensor taken as level, facing north';
@@ -67,7 +68,7 @@ class LiveCalibrationPanel{
     input.addEventListener('change',()=>{this.open(input.files[0]);input.value='';});
     this.remove.addEventListener('click',()=>this.set(null));
     root.addEventListener?.('storage',event=>{if(event.key===this.store.key)this.set(this.store.load(),false);});
-    onyx?.subscribe(()=>{if(onyx.ready&&this.calibration&&!this.calibration.summary)this.set(this.calibration,false);});
+    onyx?.subscribe(()=>{if(onyx.ready&&this.calibration&&!this.calibration.summary)this.set(this.calibration,false);else this.render();});
     this.render();
   }
 
@@ -113,7 +114,7 @@ class LiveCalibrationPanel{
   showResult(result){this.result=result;this.render();}
 
   render(){
-    const {badge,detail}=statusText(this.sensor,this.calibration,this.result);
+    const {badge,detail}=statusText(this.sensor,this.calibration,this.result,this.onyx);
     this.badge.textContent=badge;this.detail.textContent=detail;this.remove.disabled=!this.calibration;
   }
 }
