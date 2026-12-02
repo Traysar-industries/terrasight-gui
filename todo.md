@@ -7,4 +7,4 @@
 17. Change the sensor recording, and downloading to be only in the overview. Before starting a new recording make it possible to decide which sensors to record (Imu is also optional)
 18. Make it possible to apply a calibration for several sensors
 
-19. [ ] Move the AP230 -> IMU axis rotation (sensor X=-IMU Z, Y=Y, Z=IMU X; web/live/ap230-frame.js) into terrasight-simulations (onyx, instruments.ap230) and delete it from this project
+19. [x] [ ] Move the AP230 -> IMU axis rotation (sensor X=-IMU Z, Y=Y, Z=IMU X; web/live/ap230-frame.js) into terrasight-simulations (onyx, instruments.ap230) and delete it from this project
