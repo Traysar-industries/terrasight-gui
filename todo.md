@@ -7,5 +7,4 @@
 17. Change the sensor recording, and downloading to be only in the overview. Before starting a new recording make it possible to decide which sensors to record (Imu is also optional)
 18. Make it possible to apply a calibration for several sensors
 
-commit push everything
 Pull main and run the localhost. I want to check some stuff
