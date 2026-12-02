@@ -2,6 +2,10 @@
 
 A Raspberry Pi bench dashboard with Overview, VN-100, MC95A, AP230, and Connect to Pi views. The live dashboard runs in `dashboard/bench_app.py` on port 8000. A local read-only preview serves the same browser files and forwards telemetry to the Pi. Standalone sensor entry points remain available for bench work.
 
+This project should only contain code related to the GUI of the Terrasight Capsule. This should NOT include any kind of logic, simulations, calibration code, etc. just communicate with that repository to display it in the GUI that is written in this project. 
+
+This is our controller and all the services are in a different repo. 
+
 ## Private Tailscale Connection
 
 Connect the Mac and Pi to the same authorized tailnet. Use the Pi's actual Tailscale IPv4 address or MagicDNS name; `mypi.local` is the LAN fallback and does not select Tailscale. Existing tailnet access rules must permit the dashboard port and SSH. See [Tailscale server connections](https://tailscale.com/docs/how-to/set-up-servers).
