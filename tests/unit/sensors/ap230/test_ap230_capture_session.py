@@ -19,6 +19,22 @@ from sensors.ap230_capture_session import AP230Capture
 ROW_A = b' A +0.3000 -0.4000 +0.0000\r'
 
 
+class FailingWrite(session.ScanRecorder):
+    """A recorder whose disk fills on the first row: it keeps the error, as onyx's does."""
+
+    def write(self, row):
+        """Keep a disk-full error instead of writing ``row``."""
+        self._fail(OSError('No space left on device'))
+
+
+class FailingStop(session.ScanRecorder):
+    """A recorder whose file cannot be closed (the USB stick was pulled)."""
+
+    def stop(self):
+        """Keep a removed-device error instead of closing."""
+        self._fail(OSError('device removed'))
+
+
 class CaptureTests(unittest.TestCase):
     """A capture that ends when the fake device disconnects (an empty read)."""
 
@@ -73,6 +89,19 @@ class CaptureTests(unittest.TestCase):
     def test_overlong_partial_line_is_dropped_and_counted(self):
         summary = self.capture(FakeSerial([b'x' * 4097, b'']))
         self.assertEqual((summary['nonmeasurement_lines'], summary['partial_trailing_bytes']), (1, 0))
+
+    def test_failed_write_stops_the_capture_and_is_reported(self):
+        with patch.object(session, 'ScanRecorder', FailingWrite):
+            summary = self.capture(FakeSerial([ROW_A, ROW_A, b'']))
+        self.assertEqual(summary['error'], 'OSError: samples.csv could not be written: No space left on device')
+        self.assertEqual(summary['samples'], 1, 'stopped at the first check, not at the disconnect')
+        written = json.loads((self.path / 'summary.json').read_text())
+        self.assertEqual(written['error'], summary['error'])
+
+    def test_failed_close_is_reported(self):
+        with patch.object(session, 'ScanRecorder', FailingStop):
+            summary = self.capture(FakeSerial([]), seconds=0)
+        self.assertEqual(summary['error'], 'OSError: samples.csv could not be written: device removed')
 
     def test_rate_needs_two_readings_over_time(self):
         capture = AP230Capture('/dev/fake', 1, self.path)

@@ -3,7 +3,9 @@
 Readings are stored in gauss as received, with Pi receipt times (row format and
 port setup: ``ap230_serial``). The rows are written by onyx's ``ScanRecorder``
 with the ``instruments.ap230`` columns and ``summary.json`` by onyx's
-``CaptureSummary``. ``ap230_capture`` is the command line.
+``CaptureSummary``. ``ap230_capture`` is the command line. The recorder keeps a
+file error instead of raising it; the capture checks it once a second and after
+closing the file, and stops with that error, so ``summary.json`` reports it.
 """
 import os
 import select
@@ -38,6 +40,7 @@ class AP230Capture:
             self._capture(self._open())
         except (OSError, KeyboardInterrupt) as exc:
             self.failure = type(exc).__name__ + ': ' + str(exc)
+            print('Capture stopped: ' + self.failure, flush=True)
         finally:
             self._close()
             summary = self.summary()
@@ -57,8 +60,7 @@ class AP230Capture:
         next_report = [self.started]
         recorder = ScanRecorder(self.folder, 'ap230', CAPTURE_HEADER)
         recorder.start('samples.csv')
-        if recorder.error:
-            raise OSError(recorder.error)
+        self._check(recorder)
         try:
             with (self.folder / 'raw.bin').open('xb') as raw:
                 while time.monotonic() - self.started < self.seconds:
@@ -68,6 +70,13 @@ class AP230Capture:
                         self._receive(os.read(fd, 4096), raw, recorder, next_report)
         finally:
             recorder.stop()
+        self._check(recorder)
+
+    @staticmethod
+    def _check(recorder):
+        """Raise OSError when ``recorder`` could not write ``samples.csv``."""
+        if recorder.error:
+            raise OSError('samples.csv could not be written: ' + recorder.error)
 
     def _request_auto_send(self, fd):
         """Ask for Auto-Send once, when no reading has arrived after 2 s."""
@@ -104,6 +113,7 @@ class AP230Capture:
         self.last = now
         recorder.write([f'{wall:.6f}', f'{now-self.started:.6f}', *values])
         if now >= next_report[0]:
+            self._check(recorder)
             print(f'{self.count} XYZ readings; X={values[0]:+.4f}, Y={values[1]:+.4f}, '
                   f'Z={values[2]:+.4f} G; {self.rejected} nonmeasurement lines', flush=True)
             next_report[0] = now + 1

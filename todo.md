@@ -6,3 +6,7 @@
 16. Make sure you have the must recent version of terrasight-sim-and-algo
 17. Change the sensor recording, and downloading to be only in the overview. Before starting a new recording make it possible to decide which sensors to record (Imu is also optional)
 18. Make it possible to apply a calibration for several sensors
+
+
+8. 
+9. it is fine, I explictly permit Readme to be above 250 lines
