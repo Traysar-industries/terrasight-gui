@@ -122,7 +122,8 @@ function drawOverview(){
   const config={trend:{unit:'µV AC RMS',floor:0},wave:{unit:'µV',xunit:'ms',xmin:0,xmax:100},field:{unit:'nT RMS (Estimate)',floor:0},spectrum:{unit:'µV/√Hz',xunit:'Hz',xmin:0,xmax:3000,floor:0}}[mcMode];
   // onyx (instruments.mc95a_view) applies gain and sensitivity and windows each channel.
   if(mlive)for(const ch of mc.channels||[]){
-    if(!ch.latest)continue;const i=ch.channel,color=traceColors[i];
+    const i=ch.channel,color=traceColors[i];
+    if(!ch.latest){items.push({label:'S'+(i+1),value:'Not Reporting',color});continue;}  // its sensor sent nothing; the others still show
     const view=window.Onyx?.tryCall('mc95a_channel_view',{channel:{latest:ch.latest,history:ch.history||[],spectrum:ch.spectrum??null},
       sample_rate_hz:mc.sample_rate_Hz,gain:readGain(i),sensitivity:readSensitivity(i),min_hz:0,max_hz:3000},null);
     if(!view)continue;

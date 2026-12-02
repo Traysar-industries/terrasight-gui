@@ -77,7 +77,7 @@ class CalibrationEndpoints:
         calibrator = MagneticCalibrator(method, fields.number('reference_nt', DEFAULT_REFERENCE_NT),
                                         str(fields.get('mounting', 'enu')))
         calibration = calibrator.fit(scan)
-        text = CalibrationDocument.text(calibration, AttitudeRecord.of_fitted_rows(scan))
+        text = CalibrationDocument.text(calibration, AttitudeRecord.of_fitted_rows(scan, calibration))
         return Reply(200, dict(calibration_json=text, summary=fit_summary(calibration, scan)))
 
     @staticmethod

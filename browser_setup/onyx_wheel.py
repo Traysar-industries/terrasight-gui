@@ -2,9 +2,10 @@
 
 ``OnyxWheel.build`` asks an onyx-demo-sims checkout to build its wheel
 (``python -m distribution --out``: the build code is onyx's) and ``copy``
-takes an already built wheel (on the Pi). Both write ``onyx-wheel.json``
-(wheel file name and version) beside it, which the pages read to find the
-wheel. ``version_warning`` tells a server when the served wheel differs from
+takes an already built wheel (on the Pi). Both copy this project's call
+router ``browser_api/onyx_api.py`` beside it and write ``onyx-wheel.json``
+(wheel file name, version and router file name), which the pages read to
+find them. ``version_warning`` tells a server when the served wheel differs from
 the onyx it imports itself, so browser and server never run different onyx.
 """
 from __future__ import annotations
@@ -19,6 +20,8 @@ from typing import Callable, Optional, Sequence
 
 DISTRIBUTION = 'onyx-calibration'
 MANIFEST = 'onyx-wheel.json'
+ROUTER = Path(__file__).resolve().parents[1] / 'browser_api' / 'onyx_api.py'
+"""The call router the pages import in Pyodide as ``onyx_api``."""
 
 Runner = Callable[[Sequence[str], Path], 'subprocess.CompletedProcess[str]']
 
@@ -39,9 +42,9 @@ def installed_version() -> Optional[str]:
 class OnyxWheel:
     """The wheel folder ``folder`` (``web/vendor/onyx``)."""
 
-    def __init__(self, folder: Path, runner: Runner = run) -> None:
-        """Manage ``folder``; ``runner`` executes onyx's wheel builder."""
-        self.folder, self.runner = Path(folder), runner
+    def __init__(self, folder: Path, runner: Runner = run, router: Path = ROUTER) -> None:
+        """Manage ``folder``; ``runner`` executes onyx's wheel builder; ``router`` is published with the wheel."""
+        self.folder, self.runner, self.router = Path(folder), runner, Path(router)
 
     def build(self, onyx: Path) -> Path:
         """Build the wheel of the onyx checkout ``onyx`` into the folder; RuntimeError when that fails."""
@@ -61,12 +64,14 @@ class OnyxWheel:
         return self.publish(target)
 
     def publish(self, wheel: Path) -> Path:
-        """Remove other wheels from the folder and write the manifest naming ``wheel``."""
+        """Remove other wheels, copy the router and write the manifest naming ``wheel`` and the router."""
         for old in self.folder.glob('*.whl'):
             if old.name != wheel.name:
                 old.unlink()
+        shutil.copy2(self.router, self.folder / self.router.name)
         version = wheel.name.split('-')[1]
-        (self.folder / MANIFEST).write_text(json.dumps({'wheel': wheel.name, 'version': version}) + '\n')
+        manifest = {'wheel': wheel.name, 'version': version, 'api': self.router.name}
+        (self.folder / MANIFEST).write_text(json.dumps(manifest) + '\n')
         return wheel
 
     def served_version(self) -> Optional[str]:

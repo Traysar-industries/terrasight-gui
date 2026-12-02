@@ -137,6 +137,13 @@ const frame = (extra = {}, latest = {}) => ({ mc: { stream_id: 1, sequence: ++se
   assert.deepEqual(requests.at(-1), ['/api/acquisition/pause', 'POST']);
   assert.match(text('notice'), /^Acquisition command could not be confirmed/);
 
+  // A channel whose sensor sent nothing is marked Not Reporting; the other channel stays live.
+  const two = frame(); two.mc.channels.push({ channel: 1, label: 'Sensor B', latest: null, history: [], spectrum: null });
+  listener(two);
+  assert.deepEqual([text('status'), text('label-1'), text('ac-1'), text('ac-0')], ['Live', 'Sensor B · Not Reporting', '—', '1,000']);
+  assert.match(text('notice'), /^Sensor B not reporting; showing the other channels\. /);
+  assert.equal(text('spectrum-note'), 'Latest 0.8 s per channel · Hann window · 1.25 Hz bin spacing. All traces use the same axes.');
+
   // Without a new sequence for 1.5 s the data is stale and the values are blanked.
   clock.now = 2000; const stale = frame(); stale.mc.sequence = sequence - 1; listener(stale);
   assert.deepEqual([text('status'), text('ac-0'), text('notice')], ['Stale', '—', 'No fresh samples. Historical waveforms are hidden.']);

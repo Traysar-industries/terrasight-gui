@@ -37,9 +37,11 @@ class WebAssetsTests(unittest.TestCase):
 
     def test_content_type_and_cache_of_vendor_files(self):
         (self.root / 'vendor' / 'onyx').mkdir(parents=True)
-        for name in ('pyodide.asm.wasm', 'onyx-wheel.json'):
+        for name in ('pyodide.asm.wasm', 'onyx-wheel.json', 'onyx_api.py'):
             (self.root / 'vendor' / 'onyx' / name).write_bytes(b'x')
         assets = WebAssets(self.root)
+        self.assertEqual(assets.content_type('onyx_api.py'), 'text/x-python; charset=utf-8')
+        self.assertEqual(assets.cache_control('onyx_api.py'), 'no-store')  # the router changes without a version
         self.assertEqual(assets.content_type('app.js'), 'text/javascript; charset=utf-8')
         self.assertEqual(assets.content_type('pyodide.asm.wasm'), 'application/wasm')
         self.assertEqual(assets.content_type('pyodide.mjs'), 'text/javascript; charset=utf-8')

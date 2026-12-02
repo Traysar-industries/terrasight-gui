@@ -95,7 +95,7 @@ function updateValues(){
   const rawRows=[];
   for(const channel of current.channels){
     const ch=channel.channel,latest=channel.latest;
-    if(!latest)continue;
+    if(!latest){for(const id of ['ac','pp','mean','field','frequency'])el(`${id}-${ch}`).textContent='—';continue;}
     const values=channelView(current,channel)?.values;
     if(el(`show-${ch}`).checked)rawRows.push(values?`S${ch+1}: ${format(values.adc_ac_mV)} mV AC RMS · ${format(values.adc_min_mV)} to ${format(values.adc_max_mV)} mV · ADC clipping: ${values.clipping?'YES':'no'}`
       :`S${ch+1}: ${latest.ac_rms_V} V AC RMS at the ADC (raw; onyx not loaded) · ADC clipping: ${latest.clipping?'YES':'no'}`);
@@ -145,24 +145,26 @@ function receive(data){
     }
     displayUpdates=displayUpdates.filter(t=>performance.now()-t<=5000);
     const displayRate=displayUpdates.length>1?(displayUpdates.length-1)*1000/(displayUpdates.at(-1)-displayUpdates[0]):0;
-    const live=data.status==='live' && data.channels.every(ch=>ch.latest) && performance.now()-lastUpdate<1500;
+    // A channel without a reading (its sensor shut down) is marked Not Reporting; the others stay live.
+    const silent=data.channels.filter(ch=>!ch.latest).map(ch=>ch.label);
+    const live=data.status==='live' && silent.length<data.channels.length && performance.now()-lastUpdate<1500;
     const stopped=data.status==='paused';
     const pending=['pausing','resuming'].includes(data.status);
     badge(stopped?'Acquisition Paused':pending?(data.status==='pausing'?'Pausing Acquisition':'Resuming Acquisition'):live?'Live':data.status==='error'?'Acquisition Error':data.status==='waiting'?'Waiting':'Stale',live?'live':data.status==='error'?'disconnected':'waiting');
     el('acquisition').textContent=stopped?'Resume Acquisition':data.status==='pausing'?'Pausing…':data.status==='resuming'?'Resuming…':'Pause Acquisition';
     el('acquisition').disabled=controlBusy || pending || (stopped && data.thermal_guard_active);
     el('config').textContent=`IEPE off · ${data.sample_rate_Hz?data.sample_rate_Hz.toLocaleString()+' samples/s/channel':'Waiting for ADC'} · ${data.samples_per_channel.toLocaleString()} samples/channel · Display: ${live?(data.display_rate_hz??displayRate).toFixed(1):'0.0'} updates/s`;
-    for(const ch of data.channels)el(`label-${ch.channel}`).textContent=ch.label;
+    for(const ch of data.channels)el(`label-${ch.channel}`).textContent=ch.label+(ch.latest?'':' · Not Reporting');
     for(let i=0;i<3;i++)el(`label-${i}`).parentElement.style.display=i<data.channels.length?'':'none';
     const clipped=data.channels.filter(ch=>ch.latest && ch.latest.clipping).map(ch=>'CH'+ch.channel);
     el('notice').className='notice'+(data.error?' error':'');
-    el('notice').textContent=data.error || (live?(clipped.length?clipped.join(', ')+' near ±5 V limit—voltage may be clipped.':data.timing+'. Compare sensors held still with parallel axes.'):'No fresh samples. Historical waveforms are hidden.');
+    el('notice').textContent=data.error || (live?(silent.length?silent.join(', ')+' not reporting; showing the other channels. ':'')+(clipped.length?clipped.join(', ')+' near ±5 V limit—voltage may be clipped.':data.timing+'. Compare sensors held still with parallel axes.'):'No fresh samples. Historical waveforms are hidden.');
     if(stopped)el('notice').textContent='ADC acquisition is stopped on all configured channels. Change the sensor signal connections, then select Resume Acquisition. IEPE remains off.';
     if(data.thermal_guard_active)el('notice').textContent='Thermal guard: acquisition paused. Wait for the Pi to cool below 70°C, then resume manually.';
     if(pending)el('notice').textContent='Waiting for acquisition to '+(data.status==='pausing'?'stop. Wait for Acquisition Paused before changing connections.':'restart.');
     if(paused)el('notice').textContent+=' Plots paused; numeric values continue updating.';
     updateValues();
-    el('spectrum-note').textContent=data.channels.every(ch=>ch.spectrum)?'Latest 0.8 s per channel · Hann window · 1.25 Hz bin spacing. All traces use the same axes.':'Collecting 0.8 s of consecutive samples per channel.';
+    el('spectrum-note').textContent=data.channels.filter(ch=>ch.latest).every(ch=>ch.spectrum)?'Latest 0.8 s per channel · Hann window · 1.25 Hz bin spacing. All traces use the same axes.':'Collecting 0.8 s of consecutive samples per channel.';
   draw();
 }
 async function poll(){

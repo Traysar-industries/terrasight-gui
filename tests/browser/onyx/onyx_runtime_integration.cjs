@@ -21,7 +21,8 @@ async function nodeLoader() {
   const manifest = JSON.parse(fs.readFileSync(path.join(VENDOR, 'onyx', 'onyx-wheel.json'), 'utf8'));
   const purelib = pyodide.runPython("import sysconfig; sysconfig.get_paths()['purelib']");
   pyodide.unpackArchive(new Uint8Array(fs.readFileSync(path.join(VENDOR, 'onyx', manifest.wheel))), 'wheel', { extractDir: purelib });
-  return { api: pyodide.pyimport('browser.api').API, version: manifest.version };
+  pyodide.FS.writeFile(`${purelib}/onyx_api.py`, fs.readFileSync(path.join(VENDOR, 'onyx', manifest.api), 'utf8'));
+  return { api: pyodide.pyimport('onyx_api').API, version: manifest.version };
 }
 
 (async () => {
@@ -43,6 +44,8 @@ async function nodeLoader() {
   assert.deepEqual(view.wave.map(p => [...p]), [[0, 1000], [1, -1000]]);
   close([view.values.field_nT, view.field[0][1]], [20, 20], 1e-9, 'MC95A field');
   assert.equal(view.values.peak_Hz, 200);
+  assert.throws(() => onyx.call('mc95a_channel_view', { sample_rate_hz: 1000, gain: 0, channel: {} }), /gain/,
+    'a cleared gain field is an error reply, not a Pyodide crash');
 
   // Live calibration: the mock calibration matches VectorCalibration.calibrated_enu.
   const text = fs.readFileSync(path.join(ROOT, 'examples', 'mock_calibration.json'), 'utf8');

@@ -69,7 +69,7 @@ This project only displays data and serves it. Every algorithm, unit conversion,
 
 - **On the Pi**, the readers use onyx for MC95A block statistics and spectra (`instruments.mc95a`, `instruments.mc95a_spectrum`), for the capture analysis and files (`instruments.mc95a_capture`, `scans.files.capture_summary`) and for the VN-100 and AP230 recordings (`scans.files.scan_recorder.ScanRecorder` with `instruments.vn100` and `instruments.ap230`). The AP230 is kept and recorded in gauss as received.
 - **On the server**, the Calibration and Offline Data endpoints (`offline_analysis/web_api/`) only validate requests and call onyx (`scans.views`, `calibration`, `navigation`).
-- **In the browser**, `web/onyx/onyx-runtime.js` loads onyx under Pyodide and the pages call it (onyx's `browser.api`): AP230 gauss to µT, the MC95A gain/sensitivity view and spectral peaks (`instruments.mc95a_view`), live calibration (`calibration.live_calibration`), the recording file (`instruments.telemetry_recording`) and the Offline Data graphs (`scans.views.axis_frame`). Until onyx has loaded, or if it fails, the pages show raw values (V, gauss) with a banner saying so.
+- **In the browser**, `web/onyx/onyx-runtime.js` loads onyx under Pyodide and the pages call it through this project's router `browser_api/onyx_api.py` (published beside the wheel by `python -m browser_setup`): AP230 gauss to µT, the MC95A gain/sensitivity view and spectral peaks (`instruments.mc95a_view`), live calibration (`calibration.live_calibration`), the recording file (`instruments.telemetry_recording`) and the Offline Data graphs (`scans.views.axis_frame`). Until onyx has loaded, or if it fails, the pages show raw values (V, gauss) with a banner saying so.
 
 Set up the browser runtime once per checkout, and again after onyx changes; then restart the dashboard or preview, which index `web/` at start:
 
@@ -115,7 +115,7 @@ node tests/browser/run_all.cjs
 Node.js is needed for development only. `run_all.cjs` runs every browser test in its own process. Serial reader tests use a fake port (`tests/serial_fakes.py`) and run anywhere; the pseudo-terminal tests skip outside POSIX, and the onyx-backed tests skip without numpy, scipy and onyx (set up the `.venv` described under Calibration and Offline Data to run them). The page tests use `tests/browser/onyx_stub.cjs`; `tests/browser/onyx/onyx_runtime_integration.cjs` runs the real onyx under the real Pyodide and is skipped until `python -m browser_setup` has been run. The algorithms themselves are tested in onyx-demo-sims. Coverage:
 
 ```bash
-python3 -m coverage run --source=dashboard,sensors,offline_analysis,desktop_tools,browser_setup -m unittest discover -s tests
+python3 -m coverage run --source=dashboard,sensors,offline_analysis,desktop_tools,browser_setup,browser_api -m unittest discover -s tests
 python3 -m coverage report
 node --test --experimental-test-coverage tests/browser/live/*.cjs tests/browser/live_calibration/*.cjs tests/browser/offline/*.cjs tests/browser/onyx/*.cjs
 ```

@@ -1,9 +1,9 @@
 'use strict';
 /* onyx in this page. All analysis (unit conversions, spectra views, live calibration,
-   recordings, offline axis graphs) is onyx's (onyx-demo-sims, package ``browser``);
-   this file only loads it and passes calls through. It loads the Pyodide runtime and
-   numpy, then the onyx wheel named by /onyx-wheel.json, all from this server
-   (``python -m browser_setup`` puts them in web/vendor). Pages call
+   recordings, offline axis graphs) is onyx's (onyx-demo-sims); this file only loads it
+   and passes calls through. It loads the Pyodide runtime and numpy, then the onyx wheel
+   and this project's call router (browser_api/onyx_api.py) named by /onyx-wheel.json,
+   all from this server (``python -m browser_setup`` puts them in web/vendor). Pages call
    ``Onyx.call(name, args)`` (synchronous once ready; throws with onyx's message) or
    ``Onyx.tryCall(name, args, fallback)``, and ``Onyx.subscribe`` to redraw when the
    state changes. Until onyx is ready, or if it fails, pages show raw values and the
@@ -22,7 +22,7 @@ function nullify(value){
   return value;
 }
 
-/** Load Pyodide, numpy and the onyx wheel; resolve onyx's ``browser.api.API``. */
+/** Load Pyodide, numpy, the onyx wheel and the router; resolve the router's ``onyx_api.API``. */
 async function loadOnyx(){
   if(typeof root.loadPyodide!=='function')await new Promise((resolve,reject)=>{
     const script=root.document.createElement('script');script.src='/pyodide.js';
@@ -35,7 +35,10 @@ async function loadOnyx(){
   const wheel=await (await root.fetch('/'+manifest.wheel)).arrayBuffer();
   const purelib=pyodide.runPython("import sysconfig; sysconfig.get_paths()['purelib']");
   pyodide.unpackArchive(new Uint8Array(wheel),'wheel',{extractDir:purelib});
-  return {api:pyodide.pyimport('browser.api').API,version:manifest.version};
+  if(!manifest.api)throw new Error('the onyx call router is missing: run "python -m browser_setup" again');
+  const router=await (await root.fetch('/'+manifest.api,{cache:'no-store'})).text();
+  pyodide.FS.writeFile(purelib+'/onyx_api.py',router);
+  return {api:pyodide.pyimport('onyx_api').API,version:manifest.version};
 }
 
 class OnyxRuntime{

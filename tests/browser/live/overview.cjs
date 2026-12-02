@@ -28,6 +28,10 @@ assert.match(node('mc-values').textContent,/5,100 nT/,'Saved gain changes must b
 run("overview.ap={status:'live',latest:[5,0.3,-0.4,0],samples:[[4,0.3,-0.4,0],[5,0.3,-0.4,0]]};$('ap-metric').value='total';drawOverview();");
 assert.match(node('ap-values').textContent,/50 µT/,'AP230 |B| comes from onyx');
 assert.deepEqual(onyx.named('ap230_microtesla').at(-1).rows.at(-1),[5,0.3,-0.4,0],'raw gauss rows are sent, latest last');
+run("overview.mc.channels.push({channel:1,latest:null});drawOverview();");
+assert.match(node('mc-values').textContent,/5,100 nT/,'the reporting channel still shows');
+assert.match(node('mc-values').textContent,/S2.*Not Reporting/,'the silent channel is named');
+run("overview.mc.channels.pop()");
 onyx.set('loading');run('drawOverview()');
 assert.match(node('ap-values').textContent,/Raw 0.3 \/ -0.4 \/ 0 G/,'before onyx loads, raw gauss is shown');
 assert.equal(node('mc-values').textContent,'Converted MC95A values need onyx.');

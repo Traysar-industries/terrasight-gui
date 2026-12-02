@@ -13,7 +13,7 @@ const report = console.error;  // the real logger, for failures while console.er
 function proxy(value, log) {
   return { toJs: options => { log.push(options); return value; }, destroy: () => log.push('destroyed') };
 }
-/** onyx's browser API stand-in: replies by name, as browser.api.API.call does. */
+/** onyx's browser API stand-in: replies by name, as browser_api/onyx_api.py's API.call does. */
 function fakeApi(log) {
   return { call(name, json) {
     log.push([name, JSON.parse(json)]);
@@ -61,18 +61,19 @@ function fakeApi(log) {
   assert.equal(failed.bannerText(), `${BANNER.failed} (no wheel)`);
   console.log('PASS: onyx runtime calls, errors, states and banner text');
 
-  // In a page: the loader adds /pyodide.js, loads numpy and the wheel the manifest names; the banner follows.
-  const elements = [], fetched = [], unpacked = [];
+  // In a page: the loader adds /pyodide.js, loads numpy, the wheel and the router the manifest names; the banner follows.
+  const elements = [], fetched = [], unpacked = [], written = [];
   const element = tag => ({ tag, attributes: {}, setAttribute(k, v) { this.attributes[k] = v; } });
   const pyodide = { loadPackage: async name => fetched.push(['package', name]), runPython: () => '/site-packages',
     unpackArchive: (data, format, options) => unpacked.push([data.length, format, options.extractDir]),
-    pyimport: name => (name === 'browser.api' ? { API: fakeApi([]) } : null) };
+    FS: { writeFile: (file, text) => written.push([file, text]) },
+    pyimport: name => (name === 'onyx_api' ? { API: fakeApi([]) } : null) };
   const page = { console, Uint8Array, JSON, Object, Array, Promise, Error, String, setTimeout,
     document: { readyState: 'complete', createElement: element, head: { append(script) { elements.push(script); page.loadPyodide = async options => { fetched.push(['runtime', options.indexURL]); return pyodide; }; script.onload(); } },
       body: { prepend(node) { elements.push(node); } } },
     fetch: async (url, options) => { fetched.push([url, options?.cache ?? null]);
-      return url === '/onyx-wheel.json' ? { json: async () => ({ wheel: 'onyx_calibration-1.0.0-py3-none-any.whl', version: '1.0.0' }) }
-        : { arrayBuffer: async () => new ArrayBuffer(3) }; } };
+      return url === '/onyx-wheel.json' ? { json: async () => ({ wheel: 'onyx_calibration-1.0.0-py3-none-any.whl', version: '1.0.0', api: 'onyx_api.py' }) }
+        : url === '/onyx_api.py' ? { text: async () => 'API = None' } : { arrayBuffer: async () => new ArrayBuffer(3) }; } };
   page.window = page; page.parent = page;
   runWebScript('onyx-runtime.js', vm.createContext(page));
   const [script, banner] = elements;
@@ -81,8 +82,9 @@ function fakeApi(log) {
   assert.match(banner.textContent, /^Loading onyx/);
   for (let k = 0; k < 10; k++) await flush();
   assert.deepEqual(fetched, [['runtime', '/'], ['package', 'numpy'], ['/onyx-wheel.json', 'no-store'],
-    ['/onyx_calibration-1.0.0-py3-none-any.whl', null]]);
+    ['/onyx_calibration-1.0.0-py3-none-any.whl', null], ['/onyx_api.py', 'no-store']]);
   assert.deepEqual(unpacked, [[3, 'wheel', '/site-packages']]);
+  assert.deepEqual(written, [['/site-packages/onyx_api.py', 'API = None']]);
   assert.deepEqual([page.Onyx.ready, page.Onyx.version, banner.hidden], [true, '1.0.0', true]);
 
   // An iframe shares its parent's runtime instead of loading another one.

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from browser_setup.onyx_wheel import MANIFEST, OnyxWheel, installed_version
+from browser_setup.onyx_wheel import MANIFEST, ROUTER, OnyxWheel, installed_version
 
 WHEEL = 'onyx_calibration-1.2.3-py3-none-any.whl'
 
@@ -40,8 +40,10 @@ class OnyxWheelTests(unittest.TestCase):
         self.assertEqual(wheel.name, WHEEL)
         self.assertEqual(self.command[1:4], ['-m', 'distribution', '--out'])
         self.assertEqual(self.cwd, self.root / 'onyx-demo-sims')
-        self.assertEqual(json.loads((self.folder / MANIFEST).read_text()), {'wheel': WHEEL, 'version': '1.2.3'})
+        self.assertEqual(json.loads((self.folder / MANIFEST).read_text()),
+                         {'wheel': WHEEL, 'version': '1.2.3', 'api': 'onyx_api.py'})
         self.assertEqual([p.name for p in self.folder.glob('*.whl')], [WHEEL])
+        self.assertEqual((self.folder / 'onyx_api.py').read_bytes(), ROUTER.read_bytes())
 
     def test_build_failure(self):
         with self.assertRaisesRegex(RuntimeError, 'pip wheel failed'):
@@ -56,6 +58,15 @@ class OnyxWheelTests(unittest.TestCase):
         self.assertEqual(wheels.served_version(), '1.2.3')
         self.assertIsNone(wheels.version_warning('1.2.3'))
         self.assertIn('onyx 1.2.3 but this server imports onyx 9.9.9', wheels.version_warning('9.9.9') or '')
+
+    def test_copy_publishes_the_router_too(self):
+        source = self.root / WHEEL
+        source.write_bytes(b'wheel')
+        router = self.root / 'onyx_api.py'
+        router.write_text('API = None\n')
+        OnyxWheel(self.folder, router=router).copy(source)
+        self.assertEqual((self.folder / 'onyx_api.py').read_text(), 'API = None\n')
+        self.assertEqual(json.loads((self.folder / MANIFEST).read_text())['api'], 'onyx_api.py')
 
     def test_missing_manifest(self):
         wheels = OnyxWheel(self.folder)

@@ -5,8 +5,10 @@ in subfolders (``web/live/pose.js``, ``web/assets/style.css``). Every server
 looks files up here, so moving a file between subfolders changes no URL.
 Only plain file names are accepted, so a request cannot leave ``web/``.
 ``web/vendor`` (git-ignored, filled by ``python -m browser_setup``) holds the
-Pyodide runtime and the onyx wheel; those large, versioned files may be
-cached by the browser, everything else is sent uncached.
+Pyodide runtime, the onyx wheel and the call router ``onyx_api.py``. The
+large, versioned files may be cached by the browser; JSON manifests, the
+router (it changes without a new version) and everything else are sent
+uncached.
 """
 from pathlib import Path
 
@@ -14,7 +16,7 @@ WEB = Path(__file__).resolve().parents[1] / 'web'
 VENDOR = WEB / 'vendor'
 MIME_TYPES = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
               '.png': 'image/png', '.wasm': 'application/wasm', '.json': 'application/json',
-              '.zip': 'application/zip'}
+              '.zip': 'application/zip', '.py': 'text/x-python'}
 VENDOR_CACHE = 'public, max-age=86400'
 
 
@@ -57,9 +59,9 @@ class WebAssets:
         return mime + '; charset=utf-8' if mime.startswith('text/') else mime
 
     def cache_control(self, name: str) -> str:
-        """Cacheable for vendor files other than JSON manifests, else ``no-store``."""
+        """Cacheable for vendor files other than JSON manifests and the Python router, else ``no-store``."""
         found = self.find(name)
-        vendored = found is not None and self.root / 'vendor' in found.parents and found.suffix != '.json'
+        vendored = found is not None and self.root / 'vendor' in found.parents and found.suffix not in ('.json', '.py')
         return VENDOR_CACHE if vendored else 'no-store'
 
 
