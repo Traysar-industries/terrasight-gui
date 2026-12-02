@@ -28,7 +28,23 @@ The repository contains application code and tests. `connection.local.json`, cre
 
 ## Run on the Pi
 
-Python 3.12 on Raspberry Pi OS with the onyx-calibration wheel installed (it brings numpy and scipy); no frontend build is required. The sensor readers record, convert and analyse with onyx, so the Pi needs it. **Install steps are pending a check of the Pi's Python version** (see `todo.md`): the plan is a Python 3.12 environment, `pip install` of the wheel that `python -m distribution --out <folder>` builds in onyx-demo-sims, then `python -m browser_setup --wheel <that wheel>` here so the pages get the same onyx. The user must have serial-port access (normally membership in `dialout`). Stop other serial readers before starting this application.
+Python 3.12 or newer on Raspberry Pi OS (the bench Pi has 3.13.5) with the onyx-calibration wheel installed in the venv that runs the dashboard, `~/venvs/mcc172` (it also holds the MCC172 library). The sensor readers record, convert and analyse with onyx, so the Pi needs it; the wheel brings numpy and scipy, which are not in the system Python. No frontend build is required. The user must have serial-port access (normally membership in `dialout`). Stop other serial readers before starting this application.
+
+Install or update onyx on the Pi (repeat after every onyx change, so the Pi, its pages and the Mac run the same onyx):
+
+```bash
+# On your computer: build the wheel with onyx-demo-sims (its own environment) and copy it to the Pi
+cd ../onyx-demo-sims && python -m distribution --out ~/onyx-wheel
+scp ~/onyx-wheel/onyx_calibration-*.whl <pi-user>@<pi-host>:~/
+
+# On the Pi: numpy and scipy come from PyPI as 64-bit ARM wheels, so `uname -m` must print aarch64
+uname -m && ~/venvs/mcc172/bin/python --version
+~/venvs/mcc172/bin/pip install --upgrade ~/onyx_calibration-*.whl
+cd ~/terrasight-gui && ~/venvs/mcc172/bin/python -m browser_setup --wheel ~/onyx_calibration-*.whl
+rm ~/onyx_calibration-*.whl   # so the next update copies exactly one wheel
+```
+
+`browser_setup` also downloads Pyodide on the Pi; without internet there, copy the Mac's `web/vendor/pyodide/` to the same place on the Pi and add `--skip-pyodide`. Restart the dashboard afterwards; it prints a warning when the pages' onyx and its own differ.
 
 ```bash
 python3 dashboard/vn100_app.py --device /dev/serial/by-id/usb-FTDI_USB-RS232-WE_AV0LSPFW-if00-port0
@@ -146,7 +162,7 @@ This monitor does not save raw recordings. Earlier finite captures remain under 
 
 ### Magnetic Field and Spectrum
 
-The MC95A monitor additionally requires NumPy in its Python environment (`~/venvs/mcc172/bin/pip install numpy`). An independent 8,192-sample rolling buffer per channel (0.8 seconds at 10.24 kS/s) produces a mean-removed, Hann-windowed, one-sided power spectral density, updated every 100 ms. The spectrum shows voltage amplitude spectral density in µV/√Hz, 1.25 Hz bin spacing, and the largest bin within 10–3,000 Hz. This peak may be noise; it is not a validated source frequency. Range selection changes only the plot. The Pi computes the statistics and spectra with onyx (`instruments.mc95a`, `instruments.mc95a_spectrum`); the browser's gain and sensitivity are applied, and the peaks picked, by onyx in the page (`instruments.mc95a_view`).
+The MC95A monitor uses onyx in its Python environment (installed as in Run on the Pi), which brings NumPy. An independent 8,192-sample rolling buffer per channel (0.8 seconds at 10.24 kS/s) produces a mean-removed, Hann-windowed, one-sided power spectral density, updated every 100 ms. The spectrum shows voltage amplitude spectral density in µV/√Hz, 1.25 Hz bin spacing, and the largest bin within 10–3,000 Hz. This peak may be noise; it is not a validated source frequency. Range selection changes only the plot. The Pi computes the statistics and spectra with onyx (`instruments.mc95a`, `instruments.mc95a_spectrum`); the browser's gain and sensitivity are applied, and the peaks picked, by onyx in the page (`instruments.mc95a_view`).
 
 Estimated AC Magnetic Field integrates the voltage PSD over approximately 50–1,000 Hz (one 1.25 Hz guard bin at each edge retains the Hann main lobe of a tone exactly on the boundary) and divides its RMS voltage by a flat sensitivity. The default manufacturer nominal 1 mV/mG gives 100 nT per mV (100,000 nT per V). The browser sensitivity input can substitute a certificate value in mV/mG; it is display-only, is saved per browser origin, and does not apply frequency-dependent calibration or phase reconstruction. Estimates include system noise and motion artifacts; no static field, vector, or instantaneous magnetic-field waveform is inferred. The field trend uses overlapping 0.8-second windows, and resets across acquisition restarts.
 
@@ -212,7 +228,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -e ../onyx-demo-sims --config-
 .venv/bin/python desktop_tools/preview_theme.py
 ```
 
-The Pi needs the same Python 3.12 environment with onyx (see Run on the Pi; the install steps wait for the check of the Pi's Python version). The MCC172 library the MC95A view needs must be installed in that environment too.
+The Pi uses the onyx installed in `~/venvs/mcc172` (see Run on the Pi), the same venv as the MCC172 library.
 
 **Offline Data.** Open a magnetic and/or electromagnetic file. The main page shows |B| over the sample index (counted from the first row): magnetic |B|, and electromagnetic |B| (peak, all axes). Clicking a graph opens that sensor's per-axis page with a marker at the clicked sample; **← Back** returns. Magnetic data gives three graphs (B along each axis); electromagnetic data gives six (peak amplitude √(Re² + Im²) along each axis on the left, phase atan2(Im, Re) in degrees on the right). onyx builds every graph in the page (`scans.views.axis_frame`); the file's vectors are handed to it once and each slider move only sends the angles. The θ and φ sliders rotate the measuring axes: θ is the angle of the third axis from the file's third axis (Up), φ its azimuth from the first axis (East). Rotated axes are primed (E′, N′, U′), **Reset Axes** returns to the file's axes, and |B| is the same in every frame. Values are shown in nT. The magnetic vector is `combined_field_T` when present, else columns such as `Bx/By/Bz`, `magnetic_x_gauss…` or a calibrated scan's `B_east_nT…`; the electromagnetic phasor is `field_T.real/imag` or `Bx_re/Bx_im`-style columns. Axes are E/N/U for east-north-up files, else x/y/z.
 
